@@ -73,6 +73,7 @@ export default function CourseDetail({
   const [pdfOutline, setPdfOutline] = React.useState([]);
   const [showOutline, setShowOutline] = React.useState(false);
   const [showLessonTutorial, setShowLessonTutorial] = useState(false);
+  const [isLessonContentExpanded, setIsLessonContentExpanded] = React.useState(false);
 
   React.useEffect(() => {
     if (selectedCourse && selectedCourse.globalProgress >= 90) {
@@ -671,14 +672,43 @@ export default function CourseDetail({
                   )}
 
                   {/* Descripción / Contenido de Texto Enriquecido */}
-                  <div 
-                    className="lesson-text-content bg-slate-900/50 border border-white/5 rounded-2xl p-6 sm:p-8 leading-relaxed text-base sm:text-lg text-slate-355"
-                    dangerouslySetInnerHTML={{ 
-                      __html: activeLessonId === 0 
-                        ? "<p>Visualiza el material interactivo completo a continuación. Recuerda que la impresión y copia de este archivo están completamente restringidas por derechos de propiedad intelectual.</p>" 
-                        : (activeLesson.leccion.contenido || '<p>No hay descripción adicional para esta clase.</p>') 
-                    }}
-                  ></div>
+                  <div className="bg-slate-900/50 border border-white/5 rounded-2xl p-5 sm:p-6 transition-all duration-300">
+                    <div className="flex items-center justify-between pb-3 border-b border-white/5 mb-3">
+                      <span className="text-xs font-bold uppercase tracking-wider text-slate-400 flex items-center gap-2">
+                        <span>📝</span> Descripción del Módulo / Clase
+                      </span>
+                      <button
+                        type="button"
+                        onClick={() => setIsLessonContentExpanded(!isLessonContentExpanded)}
+                        className="text-xs font-semibold text-blue-400 hover:text-blue-300 transition-colors flex items-center gap-1.5 cursor-pointer bg-white/[0.03] px-2.5 py-1 rounded-lg border border-white/5 hover:bg-white/[0.06]"
+                      >
+                        <span>{isLessonContentExpanded ? '▲ Colapsar descripción' : '▼ Expandir descripción'}</span>
+                      </button>
+                    </div>
+
+                    <div 
+                      className={`lesson-text-content leading-relaxed text-sm sm:text-base text-slate-355 transition-all duration-300 ${
+                        isLessonContentExpanded ? '' : 'max-h-24 overflow-hidden relative'
+                      }`}
+                      dangerouslySetInnerHTML={{ 
+                        __html: activeLessonId === 0 
+                          ? "<p>Visualiza el material interactivo completo a continuación. Recuerda que la impresión y copia de este archivo están completamente restringidas por derechos de propiedad intelectual.</p>" 
+                          : (activeLesson.leccion.contenido || '<p>No hay descripción adicional para esta clase.</p>') 
+                      }}
+                    ></div>
+
+                    {!isLessonContentExpanded && (
+                      <div className="pt-2 text-center border-t border-white/[0.03] mt-2">
+                        <button
+                          type="button"
+                          onClick={() => setIsLessonContentExpanded(true)}
+                          className="text-[11px] font-bold text-blue-400 hover:text-blue-300 cursor-pointer"
+                        >
+                          Ver descripción completa...
+                        </button>
+                      </div>
+                    )}
+                  </div>
                 </div>
 
                 {/* Columna Lateral de la Lección: Completado, Tareas y Exámenes */}

@@ -1,8 +1,9 @@
-import React from 'react';
+import React, { useState } from 'react';
 
 /**
  * Componente que muestra la lista de cursos en los que está inscrito el alumno.
  * Diseñado con Tailwind CSS v4 para un aspecto premium, limpio y responsivo.
+ * Incluye descripción desplegable ("Ver más / Ver menos") para no saturar la interfaz.
  * 
  * @param {Object} props
  * @param {Array} props.courses - Lista de cursos obtenidos del servidor.
@@ -11,6 +12,17 @@ import React from 'react';
  * @param {Function} props.onSelectCourse - Función ejecutada al hacer clic en un curso.
  */
 export default function CoursesList({ courses, loading, serverUrl, onSelectCourse }) {
+  // Estado para controlar qué descripciones están expandidas por ID de curso programado
+  const [expandedDescriptions, setExpandedDescriptions] = useState({});
+
+  const toggleDescription = (e, id) => {
+    e.stopPropagation();
+    setExpandedDescriptions(prev => ({
+      ...prev,
+      [id]: !prev[id]
+    }));
+  };
+
   // Si está cargando los cursos, mostramos el indicador de carga (spinner)
   if (loading) {
     return (
@@ -74,12 +86,28 @@ export default function CoursesList({ courses, loading, serverUrl, onSelectCours
               <h3 className="text-sm sm:text-base font-bold text-slate-100 mb-1 leading-snug line-clamp-2">
                 {c.titulo}
               </h3>
-              <p className="text-[11px] sm:text-xs text-slate-400 font-medium mb-4">
+              <p className="text-[11px] sm:text-xs text-slate-400 font-medium mb-3">
                 Instructor: {cp.instructor ? cp.instructor.nombre_completo : 'Por asignar'}
               </p>
-              <p className="text-xs sm:text-sm text-slate-400 font-medium mb-4"
-                dangerouslySetInnerHTML={{ __html: c.descripcion }}>
-              </p>
+              {c.descripcion && (
+                <div className="mb-4">
+                  <div
+                    className={`text-xs sm:text-sm text-slate-400 font-medium leading-relaxed prose prose-invert prose-xs max-w-none transition-all duration-300 ${
+                      expandedDescriptions[cp.id] ? '' : 'line-clamp-2 max-h-12 overflow-hidden'
+                    }`}
+                    dangerouslySetInnerHTML={{ __html: c.descripcion }}
+                  />
+                  {c.descripcion.replace(/<[^>]*>/g, '').length > 70 && (
+                    <button
+                      type="button"
+                      onClick={(e) => toggleDescription(e, cp.id)}
+                      className="mt-1.5 text-[11px] font-bold text-blue-400 hover:text-blue-300 transition-colors flex items-center gap-1 cursor-pointer select-none"
+                    >
+                      <span>{expandedDescriptions[cp.id] ? '▲ Ocultar descripción' : '▼ Ver descripción completa'}</span>
+                    </button>
+                  )}
+                </div>
+              )}
               <div className="text-xs sm:text-sm text-slate-500 font-semibold mt-auto pt-4 border-t border-white/5 gap-1.5">
                 <p>Inicia: {cp.fecha_inicio_venta ? new Date(cp.fecha_inicio_venta).toLocaleDateString('es-ES') : 'Sin fecha'}</p>
                 <p>Vence: {cp.fecha_fin ? new Date(cp.fecha_fin).toLocaleDateString('es-ES') : 'Sin fecha'}</p>
