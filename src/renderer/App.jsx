@@ -1005,7 +1005,8 @@ export default function App() {
                     placeholder="ejemplo@correo.com o tu_usuario"
                     value={username}
                     onChange={(e) => setUsername(e.target.value)}
-                    className="h-11 w-full border border-slate-200 rounded-xl px-3.5 text-sm font-medium text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#FF6B52]/30 focus:border-[#FF6B52] placeholder:text-slate-400"
+                    style={{ color: '#0f172a', backgroundColor: '#ffffff' }}
+                    className="h-11 w-full border border-slate-200 rounded-xl px-3.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#FF6B52]/30 focus:border-[#FF6B52] placeholder:text-slate-400"
                     required
                     autoFocus
                     autoComplete="off"
@@ -1022,7 +1023,8 @@ export default function App() {
                     placeholder="••••••••"
                     value={password}
                     onChange={(e) => setPassword(e.target.value)}
-                    className="h-11 w-full border border-slate-200 rounded-xl px-3.5 text-sm font-medium text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#FF6B52]/30 focus:border-[#FF6B52] placeholder:text-slate-400"
+                    style={{ color: '#0f172a', backgroundColor: '#ffffff' }}
+                    className="h-11 w-full border border-slate-200 rounded-xl px-3.5 text-sm font-medium focus:outline-none focus:ring-2 focus:ring-[#FF6B52]/30 focus:border-[#FF6B52] placeholder:text-slate-400"
                     required
                   />
                 </div>
