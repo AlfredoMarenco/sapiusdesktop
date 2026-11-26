@@ -11,6 +11,7 @@ import InteractiveTutorial from './components/InteractiveTutorial';
 import GradesView from './components/GradesView';
 import CourseProgressView from './components/CourseProgressView';
 import InteractivePdfOverlay from './components/InteractivePdfOverlay';
+import QaBotWidget from './components/QaBotWidget';
 import iconoSapius from './assets/img/icono-sapius.svg';
 
 function LogoSapius({ className }) {
@@ -821,10 +822,13 @@ export default function App() {
             </button>
 
             <button 
-              onClick={() => handleServerSelection(envUrls.dev || 'https://test.sapius.com.mx', 'DESARROLLO')}
-              className="flex flex-col items-center bg-white/[0.02] border border-white/5 p-5 rounded-2xl transition-all duration-200 hover:bg-white/[0.05] hover:border-blue-500/30 hover:shadow-lg hover:shadow-blue-500/5 hover:-translate-y-0.5 cursor-pointer text-left"
+              onClick={() => handleServerSelection(envUrls.dev || 'https://test.sapius.com.mx', 'DESARROLLO (Sapius 2)')}
+              className="flex flex-col items-center bg-white/[0.02] border border-white/5 p-5 rounded-2xl transition-all duration-200 hover:bg-white/[0.05] hover:border-amber-500/30 hover:shadow-lg hover:shadow-amber-500/5 hover:-translate-y-0.5 cursor-pointer text-left"
             >
-              <span className="text-xs sm:text-sm font-bold tracking-wide text-slate-100 mb-1">DESARROLLO</span>
+              <div className="flex items-center gap-2 mb-1">
+                <span className="text-xs sm:text-sm font-bold tracking-wide text-slate-100">DESARROLLO (Sapius 2)</span>
+                <span className="text-[9px] bg-amber-500/20 text-amber-300 font-extrabold px-1.5 py-0.5 rounded border border-amber-500/30">ACTUAL</span>
+              </div>
               <span className="text-[11px] sm:text-xs text-slate-400 font-medium">{envUrls.dev || 'test.sapius.com.mx'}</span>
             </button>
 
@@ -846,7 +850,33 @@ export default function App() {
     return (
       <div className="min-h-screen flex justify-center items-center bg-slate-950 text-white font-sans">
         <form onSubmit={handleLogin} className="bg-slate-900/30 border border-white/5 p-8 sm:p-12 rounded-3xl w-full max-w-[420px] mx-4 shadow-2xl backdrop-blur-xl">
-          <LogoSapius className="h-12 mx-auto mb-8 text-white" />
+          <LogoSapius className="h-12 mx-auto mb-4 text-white" />
+          
+          {/* Badge Switch de Entorno en Login */}
+          <div className="flex items-center justify-center gap-2 mb-6">
+            <span className="text-[11px] text-slate-400 font-semibold">Conectado a:</span>
+            <button
+              type="button"
+              onClick={() => {
+                const nextUrl = currentServer.includes('test.sapius.com.mx') 
+                  ? (envUrls.prod || 'https://sapius.com.mx') 
+                  : (envUrls.dev || 'https://test.sapius.com.mx');
+                const label = nextUrl.includes('test') ? 'DESARROLLO (Sapius 2)' : 'PRODUCCIÓN';
+                handleServerSelection(nextUrl, label);
+              }}
+              className={`px-2.5 py-1 rounded-xl text-[10px] font-extrabold tracking-wide transition-all border flex items-center gap-1.5 cursor-pointer hover:scale-105 active:scale-95 ${
+                currentServer.includes('test.sapius.com.mx')
+                  ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
+                  : 'bg-blue-500/10 text-blue-300 border-blue-500/30'
+              }`}
+              title="Haz clic para alternar entre Servidor de Desarrollo y Producción"
+            >
+              <span>●</span>
+              <span>{currentServer.includes('test.sapius.com.mx') ? 'DEV: test.sapius.com.mx' : 'PROD: sapius.com.mx'}</span>
+              <span className="text-[9px] underline opacity-75 ml-1">Cambiar</span>
+            </button>
+          </div>
+
           <h2 className="text-base sm:text-lg font-bold mb-2 tracking-tight text-center">Bienvenido de nuevo</h2>
           <p className="text-[11px] sm:text-xs text-slate-400 mb-8 font-medium text-center">Ingresa tus credenciales para acceder a tus cursos</p>
           
@@ -910,6 +940,21 @@ export default function App() {
           )}
           <div className="absolute bottom-4 left-4 text-[10px] text-slate-600 font-bold">v{appVersion}</div>
         </form>
+
+        {/* QA Bot Widget en Login */}
+        <QaBotWidget 
+          currentServer={currentServer}
+          user={user}
+          macAddress={macAddress}
+          currentView={currentView}
+          activeTab={activeTab}
+          selectedCourse={selectedCourse}
+          appVersion={appVersion}
+          onServerChange={(url) => {
+            const label = url.includes('test') ? 'DESARROLLO (Sapius 2)' : 'PRODUCCIÓN';
+            handleServerSelection(url, label);
+          }}
+        />
       </div>
     );
   }
@@ -1200,6 +1245,27 @@ export default function App() {
               {activeTab === 'profile' && 'Mi Cuenta'}
             </h1>
             <div className="flex items-center gap-4">
+              {/* Badge Switch Servidor Activo en Header */}
+              <button
+                type="button"
+                onClick={() => {
+                  const nextUrl = currentServer.includes('test.sapius.com.mx') 
+                    ? (envUrls.prod || 'https://sapius.com.mx') 
+                    : (envUrls.dev || 'https://test.sapius.com.mx');
+                  const label = nextUrl.includes('test') ? 'DESARROLLO (Sapius 2)' : 'PRODUCCIÓN';
+                  handleServerSelection(nextUrl, label);
+                }}
+                className={`hidden sm:flex items-center gap-1.5 py-1.5 px-3 rounded-xl border text-[10px] font-extrabold cursor-pointer transition-all hover:scale-105 active:scale-95 ${
+                  currentServer.includes('test.sapius.com.mx')
+                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
+                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
+                }`}
+                title="Haz clic para alternar entre Servidor de Desarrollo y Producción"
+              >
+                <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse"></span>
+                <span>{currentServer.includes('test.sapius.com.mx') ? 'Sapius 2 (DEV)' : 'Sapius (PROD)'}</span>
+              </button>
+
               {/* Tutorial Button */}
               <button
                 id="btn-trigger-tutorial"
@@ -1423,6 +1489,21 @@ export default function App() {
             onClose={() => setShowTutorial(false)} 
           />
         )}
+
+        {/* QA Bot Widget Integrado Globalmente */}
+        <QaBotWidget 
+          currentServer={currentServer}
+          user={user}
+          macAddress={macAddress}
+          currentView={currentView}
+          activeTab={activeTab}
+          selectedCourse={selectedCourse}
+          appVersion={appVersion}
+          onServerChange={(url) => {
+            const label = url.includes('test') ? 'DESARROLLO (Sapius 2)' : 'PRODUCCIÓN';
+            handleServerSelection(url, label);
+          }}
+        />
       </div>
     );
   }

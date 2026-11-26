@@ -75,12 +75,20 @@ try {
     console.error('Error loading config.json:', e);
 }
 
-const DEFAULT_SERVERS = {
-    dev: 'https://test.sapius.com.mx',
-    prod: 'https://sapius.com.mx'
-};
+function getEffectiveBaseUrl() {
+    let saved = '';
+    try {
+        const configPath = path.join(app.getPath('userData'), 'server_config.json');
+        if (fs.existsSync(configPath)) {
+            const data = JSON.parse(fs.readFileSync(configPath, 'utf8'));
+            if (data && data.baseUrl) saved = data.baseUrl;
+        }
+    } catch (e) {}
 
-let BASE_URL = DEFAULT_SERVERS[config.env] || 'https://test.sapius.com.mx';
+    return saved || process.env.DEV_URL || 'https://test.sapius.com.mx';
+}
+
+let BASE_URL = getEffectiveBaseUrl();
 let API_URL = `${BASE_URL}/api`;
 
 // Configuración de electron-updater
@@ -497,6 +505,13 @@ ipcMain.handle('get-env-urls', () => ({
 ipcMain.handle('set-server-url', (event, url) => {
     BASE_URL = url;
     API_URL = `${BASE_URL}/api`;
+    try {
+        const configPath = path.join(app.getPath('userData'), 'server_config.json');
+        fs.writeFileSync(configPath, JSON.stringify({ baseUrl: url }));
+    } catch (e) {
+        log(`No se pudo persistir server_config.json: ${e.message}`, 'WARN');
+    }
+
     // Reconfigurar actualizador si cambia el servidor
     try {
         autoUpdater.setFeedURL({
@@ -510,7 +525,7 @@ ipcMain.handle('set-server-url', (event, url) => {
             log(`Fallo al buscar actualizaciones en el nuevo servidor: ${err.message}`, 'ERROR');
         });
     } catch (e) {}
-    return { success: true };
+    return { success: true, baseUrl: BASE_URL };
 });
 
 ipcMain.handle('get-base-url', () => BASE_URL);

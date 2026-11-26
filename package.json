@@ -1,6 +1,6 @@
 {
   "name": "sapiusdesktop",
-  "version": "2.2.0",
+  "version": "2.3.1",
   "description": "Aula virtual de Sapius para escritorio",
   "license": "ISC",
   "author": "marencocode",
@@ -32,7 +32,7 @@
       "createStartMenuShortcut": true,
       "shortcutName": "Sapius Desktop",
       "language": "1034",
-      "artifactName": "Sapius Desktop Test Setup ${version}.${ext}"
+      "artifactName": "Sapius Desktop Setup ${version}.${ext}"
     },
     "publish": [
       {
