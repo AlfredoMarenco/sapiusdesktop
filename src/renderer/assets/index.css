@@ -52,7 +52,7 @@
   --color-slate-700: var(--text-muted);
   --color-slate-650: var(--text-muted);
   
-  --color-white: var(--text-white);
+  --color-white: #ffffff;
   --color-text-white: var(--text-white);
   --color-text-muted: var(--text-muted);
   --color-border-main: var(--border-main);
