@@ -1027,11 +1027,14 @@ export default function App() {
   const renderBlurShield = () => {
     if (!isWindowBlurred || strikeWarning) return null;
     return (
-      <div className="fixed inset-0 z-[9996] flex select-none flex-col items-center justify-center bg-[#052442]/85 px-6 text-white backdrop-blur-md text-center font-sans">
-        <h2 className="mb-4 text-2xl md:text-4xl font-black text-white">
+      <div
+        style={{ backgroundColor: 'rgba(5, 36, 66, 0.92)', color: '#ffffff' }}
+        className="fixed inset-0 z-[9996] flex select-none flex-col items-center justify-center px-6 backdrop-blur-md text-center font-sans"
+      >
+        <h2 style={{ color: '#ffffff' }} className="mb-4 text-2xl md:text-4xl font-black">
           🔒 Contenido Protegido
         </h2>
-        <p className="max-w-2xl text-sm md:text-lg text-white/90 leading-relaxed">
+        <p style={{ color: 'rgba(255, 255, 255, 0.92)' }} className="max-w-2xl text-sm md:text-lg leading-relaxed">
           Se detectó una ventana o herramienta externa activa. Las capturas y recortes de pantalla están bloqueados en Sapius. Haz clic dentro de esta ventana para continuar.
         </p>
       </div>

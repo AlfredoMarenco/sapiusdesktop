@@ -486,7 +486,7 @@ export default function CourseDetail({
   const lessonObj = activeLesson?.leccion || {};
   const hasVideo = Boolean(activeLesson?.video || activeLesson?.videoext);
   const rawVideoUrl = activeLesson?.video
-    ? `${serverUrl}/alumno/medias/stream/${activeLesson.video.ruta}`
+    ? `${serverUrl}/api/electron/medias/stream/${encodeURI(String(activeLesson.video.ruta).replace(/^\/+/, ''))}`
     : activeLesson?.videoext?.ruta || '';
   const isExternalEmbed = !activeLesson?.video && isEmbeddableExternalVideo(rawVideoUrl);
 
