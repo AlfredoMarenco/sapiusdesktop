@@ -891,98 +891,185 @@ export default function App() {
 
   if (currentView === 'login') {
     return (
-      <div className="min-h-screen flex justify-center items-center bg-slate-950 text-white font-sans">
-        <form onSubmit={handleLogin} className="bg-slate-900/30 border border-white/5 p-8 sm:p-12 rounded-3xl w-full max-w-[420px] mx-4 shadow-2xl backdrop-blur-xl">
-          <LogoSapius className="h-12 mx-auto mb-4 text-white" />
-          
-          {/* Badge Switch de Entorno en Login */}
-          <div className="flex items-center justify-center gap-2 mb-6">
-            <span className="text-[11px] text-slate-400 font-semibold">Conectado a:</span>
+      <div className="min-h-screen w-full flex bg-[#F8FAFC] text-slate-800 font-sans relative overflow-hidden">
+        {/* Lado Izquierdo: Showcase de Marca Sapius 2026 */}
+        <div className="relative hidden lg:flex lg:w-1/2 xl:w-5/12 bg-[#101E33] flex-col justify-between p-12 xl:p-16 text-white overflow-hidden">
+          <div className="absolute -top-32 -left-32 w-96 h-96 bg-[#FF6B52]/20 rounded-full blur-3xl pointer-events-none animate-pulse" />
+          <div className="absolute -bottom-32 -right-32 w-96 h-96 bg-[#2B4C7E]/40 rounded-full blur-3xl pointer-events-none" />
+
+          <div className="relative z-10">
+            <LogoSapius className="h-11 text-white" />
+          </div>
+
+          <div className="relative z-10 max-w-lg space-y-8 my-auto">
+            <div className="inline-flex items-center gap-2 px-3.5 py-1.5 rounded-full bg-white/10 backdrop-blur-md border border-white/15 text-xs font-bold text-[#FFD9CE] tracking-wide">
+              <span>✨</span>
+              <span>Plataforma de Alta Especialidad Médica</span>
+            </div>
+
+            <div className="space-y-4">
+              <h1 className="text-3xl xl:text-4xl font-extrabold tracking-tight leading-[1.18] text-white">
+                Tu preparación médica al más alto nivel con el{' '}
+                <span className="text-[#FF6B52]">Método SUMA.</span>
+              </h1>
+              <p className="text-sm xl:text-base text-slate-300 leading-relaxed font-normal">
+                Accede a tus cursos interactivos, simuladores EGEL, videoclases y herramientas pedagógicas diseñadas para asegurar tu titulación y excelencia profesional.
+              </p>
+            </div>
+
+            <div className="pt-2 grid grid-cols-2 gap-4">
+              <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm">
+                <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-[#FF6B52]/20 text-[#FF6B52] text-lg">
+                  🎓
+                </div>
+                <div>
+                  <p className="text-base font-extrabold text-white leading-tight">+13 años</p>
+                  <p className="text-[11px] text-slate-400 font-medium">De experiencia</p>
+                </div>
+              </div>
+
+              <div className="flex items-center gap-3 p-3.5 rounded-2xl bg-white/5 border border-white/10 backdrop-blur-sm">
+                <div className="flex items-center justify-center w-9 h-9 rounded-xl bg-emerald-500/20 text-emerald-400 text-lg">
+                  ✓
+                </div>
+                <div>
+                  <p className="text-base font-extrabold text-white leading-tight">99.1%</p>
+                  <p className="text-[11px] text-slate-400 font-medium">Aprobación y éxito</p>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div className="relative z-10 flex items-center justify-between text-xs text-slate-400 border-t border-white/10 pt-6">
+            <p className="flex items-center gap-1.5">
+              <span className="text-[#FF6B52]">🛡️</span>
+              <span>Entorno Seguro y Cifrado</span>
+            </p>
+            <p>&copy; {new Date().getFullYear()} Sapius • v{appVersion}</p>
+          </div>
+        </div>
+
+        {/* Lado Derecho: Formulario Limpio y Profesional */}
+        <div className="w-full lg:w-1/2 xl:w-7/12 flex flex-col justify-between p-6 sm:p-12 md:p-16 lg:p-20 relative">
+          {/* Barra superior: Switch de servidor y Logo móvil */}
+          <div className="flex items-center justify-between w-full max-w-md mx-auto mb-6">
             <button
               type="button"
               onClick={() => {
-                const nextUrl = currentServer.includes('test.sapius.com.mx') 
-                  ? (envUrls.prod || 'https://sapius.com.mx') 
+                const nextUrl = currentServer.includes('test.sapius.com.mx')
+                  ? (envUrls.prod || 'https://sapius.com.mx')
                   : (envUrls.dev || 'https://test.sapius.com.mx');
                 const label = nextUrl.includes('test') ? 'DESARROLLO (Sapius 2)' : 'PRODUCCIÓN';
                 handleServerSelection(nextUrl, label);
               }}
-              className={`px-2.5 py-1 rounded-xl text-[10px] font-extrabold tracking-wide transition-all border flex items-center gap-1.5 cursor-pointer hover:scale-105 active:scale-95 ${
+              className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold tracking-wide transition-all border flex items-center gap-1.5 cursor-pointer hover:scale-105 active:scale-95 ${
                 currentServer.includes('test.sapius.com.mx')
-                  ? 'bg-amber-500/10 text-amber-300 border-amber-500/30'
-                  : 'bg-blue-500/10 text-blue-300 border-blue-500/30'
+                  ? 'bg-amber-50 text-amber-700 border-amber-200'
+                  : 'bg-blue-50 text-blue-700 border-blue-200'
               }`}
               title="Haz clic para alternar entre Servidor de Desarrollo y Producción"
             >
               <span>●</span>
               <span>{currentServer.includes('test.sapius.com.mx') ? 'DEV: test.sapius.com.mx' : 'PROD: sapius.com.mx'}</span>
-              <span className="text-[9px] underline opacity-75 ml-1">Cambiar</span>
+              <span className="text-[10px] underline opacity-75 ml-1">Cambiar</span>
             </button>
-          </div>
 
-          <h2 className="text-base sm:text-lg font-bold mb-2 tracking-tight text-center">Bienvenido de nuevo</h2>
-          <p className="text-[11px] sm:text-xs text-slate-400 mb-8 font-medium text-center">Ingresa tus credenciales para acceder a tus cursos</p>
-          
-          <div className="form-group mb-4">
-            <input 
-              type="text" 
-              placeholder="Usuario" 
-              value={username}
-              onChange={(e) => setUsername(e.target.value)}
-              className="w-full py-3 px-4 bg-slate-950/40 border border-white/10 rounded-xl text-white text-xs sm:text-sm focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 placeholder:text-slate-650"
-              required 
-              autoComplete="off"
-            />
-          </div>
-          <div className="form-group mb-6">
-            <input 
-              type="password" 
-              placeholder="Contraseña" 
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full py-3 px-4 bg-slate-950/40 border border-white/10 rounded-xl text-white text-xs sm:text-sm focus:outline-none focus:border-blue-500/50 focus:ring-1 focus:ring-blue-500/50 placeholder:text-slate-650"
-              required 
-              
-            />
-          </div>
-          
-          <button 
-            type="submit" 
-            className="w-full py-3.5 px-6 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs sm:text-sm font-semibold cursor-pointer transition-all duration-200 shadow-md shadow-blue-500/10 hover:shadow-lg active:scale-[0.98] border border-blue-400/10"
-          >
-            Iniciar Sesión
-          </button>
-
-
-          {statusMsg.text && (
-            <div className="mt-6 text-[11px] sm:text-xs text-center text-red-400 bg-red-500/5 border border-red-500/10 py-3 px-4 rounded-xl flex flex-col items-center gap-3">
-              <span>{statusMsg.text}</span>
-              {pendingMacRequest && !requestMacSent && (
-                <button
-                  type="button"
-                  onClick={async () => {
-                    try {
-                      const res = await apiPost('/electron/request-mac-auth', { mac_address: pendingMacRequest });
-                      if (res && res.success) {
-                        setRequestMacSent(true);
-                        setStatusMsg({ text: 'Solicitud de autorización enviada con éxito. Por favor espera la aprobación del administrador.', type: 'success' });
-                      } else {
-                        alert(res.message || 'Error al enviar solicitud.');
-                      }
-                    } catch (e) {
-                      console.error(e);
-                      alert('Error al enviar la solicitud.');
-                    }
-                  }}
-                  className="w-full py-2 px-3 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-[10px] font-bold cursor-pointer transition-colors"
-                >
-                  Solicitar Autorización de este Dispositivo
-                </button>
-              )}
+            <div className="lg:hidden">
+              <LogoSapius className="h-7 text-[#101E33]" />
             </div>
-          )}
-          <div className="absolute bottom-4 left-4 text-[10px] text-slate-600 font-bold">v{appVersion}</div>
-        </form>
+          </div>
+
+          {/* Contenedor Central del Formulario */}
+          <div className="w-full max-w-md mx-auto my-auto">
+            <form
+              onSubmit={handleLogin}
+              className="bg-white rounded-3xl p-8 sm:p-10 shadow-xl shadow-slate-200/70 border border-slate-200/80 relative"
+            >
+              <div className="mb-6 space-y-1">
+                <h2 className="text-2xl sm:text-3xl font-extrabold text-[#101E33] tracking-tight">
+                  Iniciar Sesión
+                </h2>
+                <p className="text-sm font-medium text-slate-500">
+                  Ingresa tus credenciales para acceder a tus cursos y materiales.
+                </p>
+              </div>
+
+              <div className="flex flex-col gap-4">
+                <div className="grid gap-1.5">
+                  <label htmlFor="login-username" className="text-xs font-bold text-slate-700 ml-0.5">
+                    Usuario o Correo Electrónico
+                  </label>
+                  <input
+                    id="login-username"
+                    type="text"
+                    placeholder="ejemplo@correo.com o tu_usuario"
+                    value={username}
+                    onChange={(e) => setUsername(e.target.value)}
+                    className="h-11 w-full border border-slate-200 rounded-xl px-3.5 text-sm font-medium text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#FF6B52]/30 focus:border-[#FF6B52] placeholder:text-slate-400"
+                    required
+                    autoFocus
+                    autoComplete="off"
+                  />
+                </div>
+
+                <div className="grid gap-1.5">
+                  <label htmlFor="login-password" className="text-xs font-bold text-slate-700 ml-0.5">
+                    Contraseña
+                  </label>
+                  <input
+                    id="login-password"
+                    type="password"
+                    placeholder="••••••••"
+                    value={password}
+                    onChange={(e) => setPassword(e.target.value)}
+                    className="h-11 w-full border border-slate-200 rounded-xl px-3.5 text-sm font-medium text-slate-900 bg-white focus:outline-none focus:ring-2 focus:ring-[#FF6B52]/30 focus:border-[#FF6B52] placeholder:text-slate-400"
+                    required
+                  />
+                </div>
+
+                <button
+                  type="submit"
+                  className="mt-2 h-11 w-full rounded-xl bg-[#FF6B52] hover:bg-[#e0553e] text-white font-bold text-sm tracking-wide shadow-md shadow-[#FF6B52]/25 transition-all hover:scale-[1.01] active:scale-[0.99] cursor-pointer"
+                >
+                  Entrar a mi Cuenta
+                </button>
+              </div>
+
+              {statusMsg.text && (
+                <div className="mt-5 text-xs text-center text-rose-700 bg-rose-50 border border-rose-200 py-3 px-4 rounded-xl flex flex-col items-center gap-3 font-medium">
+                  <span>{statusMsg.text}</span>
+                  {pendingMacRequest && !requestMacSent && (
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        try {
+                          const res = await apiPost('/electron/request-mac-auth', { mac_address: pendingMacRequest });
+                          if (res && res.success) {
+                            setRequestMacSent(true);
+                            setStatusMsg({ text: 'Solicitud de autorización enviada con éxito. Por favor espera la aprobación del administrador.', type: 'success' });
+                          } else {
+                            alert(res.message || 'Error al enviar solicitud.');
+                          }
+                        } catch (e) {
+                          console.error(e);
+                          alert('Error al enviar la solicitud.');
+                        }
+                      }}
+                      className="w-full py-2 px-3 bg-amber-600 hover:bg-amber-500 text-white rounded-lg text-xs font-bold cursor-pointer transition-colors"
+                    >
+                      Solicitar Autorización de este Dispositivo
+                    </button>
+                  )}
+                </div>
+              )}
+            </form>
+          </div>
+
+          <div className="text-center text-[11px] text-slate-400 font-medium lg:hidden mt-6">
+            Sapius Desktop v{appVersion}
+          </div>
+          <div className="hidden lg:block" />
+        </div>
 
         {/* QA Bot Widget en Login */}
         <QaBotWidget 
