@@ -128,8 +128,51 @@ export default function App() {
   // Exam States
   const [activeExamParams, setActiveExamParams] = useState(null); // { pruebaId, inscripcionId }
 
-  // Strike Warnings
+  // Strike Warnings & Anti-Cheat Blur/Watermark
   const [strikeWarning, setStrikeWarning] = useState(null);
+  const [isWindowBlurred, setIsWindowBlurred] = useState(false);
+  const blurTimeoutRef = useRef(null);
+
+  useEffect(() => {
+    if (currentView !== 'dashboard') {
+      setIsWindowBlurred(false);
+      return;
+    }
+
+    const handleBlur = () => {
+      if (blurTimeoutRef.current) {
+        clearTimeout(blurTimeoutRef.current);
+        blurTimeoutRef.current = null;
+      }
+      setIsWindowBlurred(true);
+    };
+
+    const handleFocus = () => {
+      if (blurTimeoutRef.current) {
+        clearTimeout(blurTimeoutRef.current);
+      }
+      blurTimeoutRef.current = setTimeout(() => {
+        setIsWindowBlurred(false);
+      }, 400);
+    };
+
+    const handleVisibility = () => {
+      if (document.hidden) {
+        setIsWindowBlurred(true);
+      }
+    };
+
+    window.addEventListener('blur', handleBlur);
+    window.addEventListener('focus', handleFocus);
+    document.addEventListener('visibilitychange', handleVisibility);
+
+    return () => {
+      if (blurTimeoutRef.current) clearTimeout(blurTimeoutRef.current);
+      window.removeEventListener('blur', handleBlur);
+      window.removeEventListener('focus', handleFocus);
+      document.removeEventListener('visibilitychange', handleVisibility);
+    };
+  }, [currentView]);
 
   // Homework Tab State
   const [homeworkTracking, setHomeworkTracking] = useState([]);
@@ -959,20 +1002,66 @@ export default function App() {
     );
   }
 
+  const renderWatermark = () => {
+    const watermarkText = [user?.nombre_completo || username, macAddress].filter(Boolean).join(' • ');
+    if (!watermarkText) return null;
+    const marks = Array.from({ length: 20 });
+    return (
+      <div
+        className={`pointer-events-none fixed inset-0 z-[9995] flex flex-wrap items-center justify-around overflow-hidden select-none transition-opacity duration-200 ${
+          isWindowBlurred ? 'opacity-20' : 'opacity-[0.035]'
+        }`}
+      >
+        {marks.map((_, i) => (
+          <div
+            key={i}
+            className="m-10 -rotate-45 whitespace-nowrap text-xl md:text-3xl font-bold text-white"
+          >
+            {watermarkText}
+          </div>
+        ))}
+      </div>
+    );
+  };
+
+  const renderBlurShield = () => {
+    if (!isWindowBlurred || strikeWarning) return null;
+    return (
+      <div className="fixed inset-0 z-[9996] flex select-none flex-col items-center justify-center bg-[#052442]/85 px-6 text-white backdrop-blur-md text-center font-sans">
+        <h2 className="mb-4 text-2xl md:text-4xl font-black text-white">
+          🔒 Contenido Protegido
+        </h2>
+        <p className="max-w-2xl text-sm md:text-lg text-white/90 leading-relaxed">
+          Se detectó una ventana o herramienta externa activa. Las capturas y recortes de pantalla están bloqueados en Sapius. Haz clic dentro de esta ventana para continuar.
+        </p>
+      </div>
+    );
+  };
+
   const renderStrikeWarning = () => {
     if (!strikeWarning) return null;
     return (
-      <div className="fixed inset-0 w-screen h-screen bg-slate-950/95 backdrop-blur-md text-white z-[9999] flex items-center justify-center flex-col text-center p-6 font-sans">
-        <div className="bg-white/[0.02] border border-white/5 p-12 rounded-3xl shadow-2xl max-w-[500px]">
-          <div className="text-6xl mb-6">⚠️</div>
-          <h2 className="font-bold text-2xl mb-4 text-rose-500">Acción No Permitida</h2>
-          <p className="text-sm leading-relaxed text-slate-300 mb-8">
-            Está estrictamente prohibido realizar capturas de pantalla, copiar, imprimir o utilizar teclas restringidas en Sapius.<br />
-            El material está protegido por la Ley Federal de Derechos de Autor.
+      <div className="fixed inset-0 w-screen h-screen bg-[#052442]/95 backdrop-blur-md text-white z-[99999] flex items-center justify-center flex-col text-center p-6 font-sans select-none">
+        <div className="max-w-2xl flex flex-col items-center">
+          <h2 className="font-black text-3xl md:text-4xl mb-5 text-white flex items-center gap-3">
+            <span>⚠️</span> Acción no permitida
+          </h2>
+          <p className="text-sm md:text-base leading-relaxed text-white/90 mb-6">
+            El contenido de este panel está protegido por la Ley Federal de Derechos de Autor.<br />
+            Está prohibido realizar capturas de pantalla, copiar, imprimir o utilizar teclas restringidas en Sapius.
           </p>
-          <p className="font-extrabold text-sm text-yellow-400 bg-yellow-500/10 py-3 px-6 rounded-xl border border-yellow-500/20 inline-block">
-            Advertencia: {strikeWarning.action} ({strikeWarning.strikes} / {strikeWarning.max_strikes})
-          </p>
+          <div className="mb-6 rounded-xl border border-[#ffeb3b]/30 bg-[#ffeb3b]/10 px-6 py-4">
+            <p className="font-bold text-base md:text-lg text-[#ffeb3b]">
+              Advertencia: {strikeWarning.action} ({strikeWarning.strikes} / {strikeWarning.max_strikes})
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setStrikeWarning(null)}
+            className="cursor-pointer rounded-full bg-[#e11d48] px-7 py-3 text-sm font-bold text-white shadow-lg transition-colors hover:bg-rose-700"
+          >
+            Entendido, no lo volveré a hacer
+          </button>
         </div>
       </div>
     );
@@ -1032,6 +1121,8 @@ export default function App() {
             }
           }}
         />
+        {renderWatermark()}
+        {renderBlurShield()}
         {renderStrikeWarning()}
       </>
     );
@@ -1440,6 +1531,8 @@ export default function App() {
 
           </div>
         </main>
+        {renderWatermark()}
+        {renderBlurShield()}
         {renderStrikeWarning()}
         {showTutorial && (
           <InteractiveTutorial 

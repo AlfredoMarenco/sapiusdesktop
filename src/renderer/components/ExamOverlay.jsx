@@ -42,6 +42,10 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
         if (feedbackExamenId) {
           console.log(`[ExamOverlay] Direct feedback load for exam session ${feedbackExamenId}`);
           const fbRes = await window.sapiusAPI.apiGet(`/electron/exam/feedback/${feedbackExamenId}`);
+          if (fbRes?.is_blocked) {
+            onClose();
+            return;
+          }
           if (fbRes && fbRes.success) {
             setFeedbackData(fbRes.data);
             setStep('feedback-instructions');
@@ -257,10 +261,21 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
         examen_id: examSession.id
       });
 
-      if (res && res.success) {
-        alert('Examen finalizado con éxito. Para ver la retroalimentación, presiona el botón "Ver retroalimentación" que ahora aparece en la sección de exámenes de la clase.');
-        if (onExamFinished) await onExamFinished();
+      if (res?.is_blocked) {
         onClose();
+        return;
+      }
+
+      if (res && res.success) {
+        if (onExamFinished) await onExamFinished();
+        const fbRes = await window.sapiusAPI.apiGet(`/electron/exam/feedback/${examSession.id}`);
+        if (fbRes && fbRes.success) {
+          setFeedbackData(fbRes.data);
+          setStep('feedback-instructions');
+        } else {
+          alert('Examen finalizado con éxito. Para ver la retroalimentación, presiona el botón "Ver retroalimentación" que aparece en la sección de exámenes de la clase.');
+          onClose();
+        }
       } else {
         alert('No se pudo completar el cierre del examen: ' + (res?.message || 'Error del servidor.'));
         onClose();
@@ -560,8 +575,8 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
             </button>
           </header>
           <div className="text-center py-4 flex flex-col gap-4">
-            <h3 className="text-sm font-bold text-slate-700 dark:text-slate-200">
-              {examen?.Prueba?.titulo || 'Retroalimentación de Evaluación'}
+            <h3 className="text-sm font-bold text-slate-200">
+              {examen?.prueba?.titulo || examen?.Prueba?.titulo || 'Retroalimentación de Evaluación'}
             </h3>
             <p className="text-xs text-slate-500 dark:text-slate-400 leading-relaxed text-justify">
               El uso de SAPIUS trae consigo aceptar los derechos de autor y propiedad intelectual de todo el contenido en el sitio. Mismos que se encuentran reservados y protegidos de conformidad con la Ley Federal de Derechos de Autor.
@@ -622,26 +637,26 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
     const scoreTotal = examen?.score_total ?? (totalPreguntas > 0 ? ((totalCorrectas / totalPreguntas) * 10).toFixed(1) : 0);
 
     return (
-      <div className="fixed top-0 left-0 w-screen h-screen bg-bg-slate-950 z-[9999] overflow-y-auto font-sans text-text-white">
+      <div className="fixed top-0 left-0 w-screen h-screen bg-slate-950 z-[9999] overflow-y-auto font-sans text-white">
         <div className="w-full max-w-[1100px] mx-auto flex flex-col gap-6 p-4 sm:p-10 pb-20">
 
           {/* Header */}
-          <header className="flex justify-between items-center border-b border-border-main pb-5 gap-4">
+          <header className="flex justify-between items-center border-b border-white/10 pb-5 gap-4">
             <div>
-              <h2 className="text-lg sm:text-xl font-bold text-text-white">Retroalimentación del Examen</h2>
-              <span className="text-xs text-text-muted font-medium">{examen?.Prueba?.titulo || 'Evaluación de Clase'}</span>
+              <h2 className="text-lg sm:text-xl font-bold text-white">Retroalimentación del Examen</h2>
+              <span className="text-xs text-slate-400 font-medium">{examen?.prueba?.titulo || examen?.Prueba?.titulo || 'Evaluación de Clase'}</span>
             </div>
             <div className="flex gap-2.5">
               <button
                 id="btn-trigger-feedback-tutorial"
                 onClick={() => setShowFeedbackTutorial(true)}
-                className="flex items-center gap-2 py-2 px-3 bg-bg-slate-900 border border-border-main text-text-white rounded-xl text-xs font-bold cursor-pointer transition-all shadow-sm"
+                className="flex items-center gap-2 py-2 px-3 bg-slate-900 border border-white/10 text-white rounded-xl text-xs font-bold cursor-pointer transition-all shadow-sm hover:bg-slate-800"
               >
                 ❓ Tutorial
               </button>
               <button
                 onClick={onClose}
-                className="flex items-center gap-2 py-2 px-4 bg-blue-600 hover:bg-blue-500 text-[#ffffff] rounded-xl text-xs font-bold cursor-pointer transition-all"
+                className="flex items-center gap-2 py-2 px-4 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-xs font-bold cursor-pointer transition-all"
               >
                 ← Volver al curso
               </button>
@@ -650,26 +665,28 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
 
           {/* Resumen de calificación */}
           <div id="tutorial-feedback-score-grid" className="grid grid-cols-3 gap-3 sm:gap-4">
-            <div className="border border-border-main p-4 rounded-2xl text-center bg-bg-slate-900">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted block mb-1">Correctas</span>
-              <strong className="text-2xl font-extrabold text-emerald-600 dark:text-emerald-400">{totalCorrectas}</strong>
-              <span className="text-text-muted text-sm"> / {totalPreguntas}</span>
+            <div className="border border-white/10 p-4 rounded-2xl text-center bg-slate-900/90">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Correctas</span>
+              <strong className="text-2xl font-extrabold text-emerald-400">{totalCorrectas}</strong>
+              <span className="text-slate-400 text-sm"> / {totalPreguntas}</span>
             </div>
-            <div className="border border-border-main p-4 rounded-2xl text-center bg-bg-slate-900">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted block mb-1">Incorrectas</span>
-              <strong className="text-2xl font-extrabold text-rose-600 dark:text-rose-400">{totalPreguntas - totalCorrectas}</strong>
+            <div className="border border-white/10 p-4 rounded-2xl text-center bg-slate-900/90">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Incorrectas</span>
+              <strong className="text-2xl font-extrabold text-rose-400">{totalPreguntas - totalCorrectas}</strong>
             </div>
-            <div className="border border-border-main p-4 rounded-2xl text-center bg-bg-slate-900">
-              <span className="text-[10px] font-bold uppercase tracking-wider text-text-muted block mb-1">Calificación</span>
-              <strong className="text-2xl font-extrabold text-blue-600 dark:text-blue-400">{scoreTotal} / 10</strong>
+            <div className="border border-white/10 p-4 rounded-2xl text-center bg-slate-900/90">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-400 block mb-1">Calificación</span>
+              <strong className="text-2xl font-extrabold text-blue-400">
+                {Number(scoreTotal) > 10 ? `${scoreTotal} pts` : `${scoreTotal} / 10`}
+              </strong>
             </div>
           </div>
 
           {/* Leyenda de colores */}
-          <div className="flex gap-4 text-xs font-semibold flex-wrap text-text-white">
+          <div className="flex gap-4 text-xs font-semibold flex-wrap text-slate-200">
             <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-emerald-500 inline-block"></span> Respuesta correcta</span>
             <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-rose-500 inline-block"></span> Tu respuesta incorrecta</span>
-            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-slate-400 dark:bg-slate-600 inline-block"></span> Sin seleccionar</span>
+            <span className="flex items-center gap-1.5"><span className="w-3 h-3 rounded-full bg-slate-500 inline-block"></span> Sin seleccionar</span>
           </div>
 
           {/* Lista de preguntas con retroalimentación */}
@@ -678,22 +695,22 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
               <div
                 key={item.pregunta_id || idx}
                 id={idx === 0 ? "tutorial-feedback-first-card" : undefined}
-                className={`rounded-2xl border overflow-hidden transition-all duration-200 group/feedback-card ${item.is_correct ? 'border-emerald-500/20' : item.sin_responder ? 'border-border-main' : 'border-rose-500/20'}`}
+                className={`rounded-2xl border overflow-hidden transition-all duration-200 group/feedback-card ${item.is_correct ? 'border-emerald-500/30' : item.sin_responder ? 'border-white/10' : 'border-rose-500/30'}`}
               >
                 {/* Cabecera de la pregunta */}
-                <div className={`flex items-center gap-3 px-5 py-3 ${item.is_correct ? 'bg-emerald-500/10' : item.sin_responder ? 'bg-bg-slate-900' : 'bg-rose-500/10'}`}>
+                <div className={`flex items-center gap-3 px-5 py-3 ${item.is_correct ? 'bg-emerald-500/10' : item.sin_responder ? 'bg-slate-900' : 'bg-rose-500/10'}`}>
                   <span className="text-lg flex-shrink-0">{item.is_correct ? '✅' : item.sin_responder ? '⬜' : '❌'}</span>
-                  <span className="text-xs font-bold uppercase tracking-wider text-text-muted">Pregunta {idx + 1}</span>
-                  <span className={`ml-auto text-xs font-bold px-2 py-0.5 rounded-full ${item.is_correct ? 'bg-emerald-500/20 text-emerald-600 dark:text-emerald-400' : item.sin_responder ? 'bg-bg-slate-800 text-text-muted' : 'bg-rose-500/20 text-rose-600 dark:text-rose-400'}`}>
+                  <span className="text-xs font-bold uppercase tracking-wider text-slate-400">Pregunta {idx + 1}</span>
+                  <span className={`ml-auto text-xs font-bold px-2 py-0.5 rounded-full ${item.is_correct ? 'bg-emerald-500/20 text-emerald-400' : item.sin_responder ? 'bg-slate-800 text-slate-400' : 'bg-rose-500/20 text-rose-400'}`}>
                     {item.is_correct ? 'Correcta' : item.sin_responder ? 'Sin responder' : 'Incorrecta'}
                   </span>
                 </div>
 
-                <div className="p-5 sm:p-6 flex flex-col gap-4 bg-bg-slate-900 relative min-h-[100px] justify-center">
+                <div className="p-5 sm:p-6 flex flex-col gap-4 bg-slate-900/90 relative min-h-[100px] justify-center">
                   {/* Contenedor de contenido oculto por defecto, visible en hover */}
                   <div className="opacity-0 group-hover/feedback-card:opacity-100 transition-opacity duration-200 flex flex-col gap-4 w-full">
                     {/* Enunciado HTML */}
-                    <div className="exam-content text-sm sm:text-base font-semibold text-text-white" dangerouslySetInnerHTML={{ __html: item.pregunta_html }} />
+                    <div className="exam-content text-sm sm:text-base font-semibold text-white" dangerouslySetInnerHTML={{ __html: item.pregunta_html }} />
 
                     {/* Imagen adjunta de la pregunta */}
                     {item.pregunta_imagen && serverUrl && (
@@ -701,7 +718,7 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
                         <img
                           src={`${serverUrl}/api/electron/pregunta-imagen/${item.pregunta_imagen}`}
                           alt="Imagen de la pregunta"
-                          className="max-w-full h-auto rounded-lg border border-border-main inline-block"
+                          className="max-w-full h-auto rounded-lg border border-white/10 inline-block"
                           onError={(e) => { e.target.style.display = 'none'; }}
                         />
                       </div>
@@ -710,11 +727,11 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
                     {/* Opciones con colores */}
                     <div className="flex flex-col gap-2">
                       {item.opciones && item.opciones.map((opcion) => {
-                        let optionClass = 'border-border-main bg-bg-slate-950 text-text-muted';
+                        let optionClass = 'border-white/10 bg-slate-950/70 text-slate-400';
                         if (opcion.is_correct) {
-                          optionClass = 'border-emerald-500/50 bg-emerald-500/5 dark:bg-emerald-500/10 text-emerald-700 dark:text-emerald-300';
+                          optionClass = 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300';
                         } else if (opcion.is_selected && !opcion.is_correct) {
-                          optionClass = 'border-rose-500/50 bg-rose-500/5 dark:bg-rose-500/10 text-rose-700 dark:text-rose-300';
+                          optionClass = 'border-rose-500/50 bg-rose-500/10 text-rose-300';
                         }
                         return (
                           <div key={opcion.id} className={`flex items-start gap-3 py-3 px-4 border rounded-xl ${optionClass}`}>
@@ -729,15 +746,15 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
 
                     {/* Justificación didáctica */}
                     {item.justificacion_html && (
-                      <div className="mt-2 p-4 rounded-xl bg-blue-500/5 border border-blue-500/15">
-                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-600 dark:text-blue-400 block mb-2">📖 Justificación</span>
-                        <div className="exam-content text-xs text-text-white leading-relaxed font-semibold" dangerouslySetInnerHTML={{ __html: item.justificacion_html }} />
+                      <div className="mt-2 p-4 rounded-xl bg-blue-500/10 border border-blue-500/20">
+                        <span className="text-[10px] font-bold uppercase tracking-wider text-blue-400 block mb-2">📖 Justificación</span>
+                        <div className="exam-content text-xs text-slate-200 leading-relaxed font-semibold" dangerouslySetInnerHTML={{ __html: item.justificacion_html }} />
                       </div>
                     )}
                   </div>
 
                   {/* Indicador visible por defecto, oculto en hover */}
-                  <div className="absolute inset-0 flex items-center justify-center text-xs sm:text-sm text-slate-400 dark:text-slate-500 font-semibold group-hover/feedback-card:hidden pointer-events-none bg-bg-slate-900 rounded-b-2xl">
+                  <div className="absolute inset-0 flex items-center justify-center text-xs sm:text-sm text-slate-400 font-semibold group-hover/feedback-card:hidden pointer-events-none bg-slate-900/95 rounded-b-2xl">
                     👁️ Pasa el mouse aquí para ver la pregunta y retroalimentación
                   </div>
                 </div>
@@ -749,7 +766,7 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
           <div className="text-center pt-4">
             <button
               onClick={onClose}
-              className="py-3 px-8 bg-blue-600 hover:bg-blue-500 text-[#ffffff] rounded-xl text-sm font-bold cursor-pointer transition-all shadow-lg"
+              className="py-3 px-8 bg-blue-600 hover:bg-blue-500 text-white rounded-xl text-sm font-bold cursor-pointer transition-all shadow-lg"
             >
               ✓ Finalizar y volver al curso
             </button>
