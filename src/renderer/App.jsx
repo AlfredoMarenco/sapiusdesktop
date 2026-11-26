@@ -1380,6 +1380,7 @@ export default function App() {
                     onLaunchInteractivePdf={(id) => setActiveInteractivePdfId(id)}
                     onDownloadInteractivePdfRaw={handleDownloadInteractivePdfRaw}
                     onAccountBlocked={handleAccountBlocked}
+                    onNavigateTab={(tab) => setActiveTab(tab)}
                   />
                 )}
               </>
