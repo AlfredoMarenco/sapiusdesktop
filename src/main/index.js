@@ -65,7 +65,9 @@ function registerStrikeFromMain(action, details) {
     });
 }
 
-let config = { env: 'dev' };
+const PRODUCTION_URL = 'https://sapius.com.mx';
+
+let config = { env: 'prod' };
 try {
     const configPath = path.join(__dirname, '../../config.json');
     if (fs.existsSync(configPath)) {
@@ -76,16 +78,14 @@ try {
 }
 
 function getEffectiveBaseUrl() {
-    let saved = '';
     try {
         const configPath = path.join(app.getPath('userData'), 'server_config.json');
         if (fs.existsSync(configPath)) {
-            const data = JSON.parse(fs.readFileSync(configPath, 'utf8'));
-            if (data && data.baseUrl) saved = data.baseUrl;
+            fs.unlinkSync(configPath);
         }
     } catch (e) {}
 
-    return saved || process.env.DEV_URL || 'https://test.sapius.com.mx';
+    return PRODUCTION_URL;
 }
 
 let BASE_URL = getEffectiveBaseUrl();
@@ -497,34 +497,14 @@ ipcMain.handle('api:post', async (event, { endpoint, payload, isMultipart = fals
 });
 
 ipcMain.handle('get-env-urls', () => ({
-    dev: process.env.DEV_URL || 'https://test.sapius.com.mx',
-    prod: process.env.PROD_URL || 'https://sapius.com.mx',
-    local: process.env.LOCAL_URL || 'http://127.0.0.1:8000'
+    dev: PRODUCTION_URL,
+    prod: PRODUCTION_URL,
+    local: PRODUCTION_URL
 }));
 
-ipcMain.handle('set-server-url', (event, url) => {
-    BASE_URL = url;
-    API_URL = `${BASE_URL}/api`;
-    try {
-        const configPath = path.join(app.getPath('userData'), 'server_config.json');
-        fs.writeFileSync(configPath, JSON.stringify({ baseUrl: url }));
-    } catch (e) {
-        log(`No se pudo persistir server_config.json: ${e.message}`, 'WARN');
-    }
-
-    // Reconfigurar actualizador si cambia el servidor
-    try {
-        autoUpdater.setFeedURL({
-            provider: 'generic',
-            url: `${BASE_URL}/updates/detector`
-        });
-        log(`Reconfigurando URL de actualizaciones a: ${BASE_URL}/updates/detector`);
-        
-        // Disparar búsqueda en el nuevo servidor inmediatamente
-        autoUpdater.checkForUpdates().catch(err => {
-            log(`Fallo al buscar actualizaciones en el nuevo servidor: ${err.message}`, 'ERROR');
-        });
-    } catch (e) {}
+ipcMain.handle('set-server-url', () => {
+    BASE_URL = PRODUCTION_URL;
+    API_URL = `${PRODUCTION_URL}/api`;
     return { success: true, baseUrl: BASE_URL };
 });
 

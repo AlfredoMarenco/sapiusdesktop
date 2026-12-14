@@ -54,7 +54,7 @@ export default function App() {
   // Navigation & Core States
   const [currentView, setCurrentView] = useState('splash'); // splash, server-selection, login, dashboard, loading
   const [showTutorial, setShowTutorial] = useState(false);
-  const [currentServer, setCurrentServer] = useState(localStorage.getItem('sapius_server_url') || '');
+  const [currentServer, setCurrentServer] = useState('https://sapius.com.mx');
   const [envUrls, setEnvUrls] = useState({ dev: '', prod: '', local: '' });
   const [statusMsg, setStatusMsg] = useState({ text: '', type: 'error' });
   const [appVersion, setAppVersion] = useState('1.0.0');
@@ -358,7 +358,7 @@ export default function App() {
     setUser({ nombre_completo: '', avatar: '' });
     setSelectedCourse(null);
     setActiveLesson(null);
-    setCurrentView('server-selection');
+    setCurrentView('login');
   };
 
   const handleAccountBlocked = () => {
@@ -847,48 +847,6 @@ export default function App() {
     );
   }
 
-  if (currentView === 'server-selection') {
-    return (
-      <div className="min-h-screen flex justify-center items-center bg-slate-950 text-white font-sans">
-        <div className="bg-slate-900/30 border border-white/5 p-8 sm:p-12 rounded-3xl w-full max-w-[420px] mx-4 shadow-2xl backdrop-blur-xl">
-          <LogoSapius className="h-12 mx-auto mb-8 text-white" />
-          <h2 className="text-base sm:text-lg font-bold mb-2 tracking-tight text-center">Selecciona un Entorno</h2>
-          <p className="text-[11px] sm:text-xs text-slate-400 mb-8 font-medium text-center">Por favor elige el servidor al que deseas conectarte.</p>
-          
-          <div className="server-options flex flex-col gap-4">
-            <button 
-              onClick={() => handleServerSelection(envUrls.local || 'http://127.0.0.1:8000', 'ENTORNO LOCAL')}
-              className="flex flex-col items-center bg-white/[0.02] border border-white/5 p-5 rounded-2xl transition-all duration-200 hover:bg-white/[0.05] hover:border-blue-500/30 hover:shadow-lg hover:shadow-blue-500/5 hover:-translate-y-0.5 cursor-pointer text-left"
-            >
-              <span className="text-xs sm:text-sm font-bold tracking-wide text-slate-100 mb-1">ENTORNO LOCAL</span>
-              <span className="text-[11px] sm:text-xs text-slate-400 font-medium">{envUrls.local || 'http://127.0.0.1:8000'}</span>
-            </button>
-
-            <button 
-              onClick={() => handleServerSelection(envUrls.dev || 'https://test.sapius.com.mx', 'DESARROLLO (Sapius 2)')}
-              className="flex flex-col items-center bg-white/[0.02] border border-white/5 p-5 rounded-2xl transition-all duration-200 hover:bg-white/[0.05] hover:border-amber-500/30 hover:shadow-lg hover:shadow-amber-500/5 hover:-translate-y-0.5 cursor-pointer text-left"
-            >
-              <div className="flex items-center gap-2 mb-1">
-                <span className="text-xs sm:text-sm font-bold tracking-wide text-slate-100">DESARROLLO (Sapius 2)</span>
-                <span className="text-[9px] bg-amber-500/20 text-amber-300 font-extrabold px-1.5 py-0.5 rounded border border-amber-500/30">ACTUAL</span>
-              </div>
-              <span className="text-[11px] sm:text-xs text-slate-400 font-medium">{envUrls.dev || 'test.sapius.com.mx'}</span>
-            </button>
-
-            <button 
-              onClick={() => handleServerSelection(envUrls.prod || 'https://sapius.com.mx', 'PRODUCCIÓN')}
-              className="flex flex-col items-center bg-white/[0.02] border border-white/5 p-5 rounded-2xl transition-all duration-200 hover:bg-white/[0.05] hover:border-blue-500/30 hover:shadow-lg hover:shadow-blue-500/5 hover:-translate-y-0.5 cursor-pointer text-left"
-            >
-              <span className="text-xs sm:text-sm font-bold tracking-wide text-slate-100 mb-1">PRODUCCIÓN</span>
-              <span className="text-[11px] sm:text-xs text-slate-400 font-medium">{envUrls.prod || 'sapius.com.mx'}</span>
-            </button>
-          </div>
-          <div className="absolute bottom-4 left-4 text-[10px] text-slate-600 font-bold">v{appVersion}</div>
-        </div>
-      </div>
-    );
-  }
-
   if (currentView === 'login') {
     return (
       <div className="min-h-screen w-full flex bg-[#F8FAFC] text-slate-800 font-sans relative overflow-hidden">
@@ -951,29 +909,8 @@ export default function App() {
 
         {/* Lado Derecho: Formulario Limpio y Profesional */}
         <div className="w-full lg:w-1/2 xl:w-7/12 flex flex-col justify-between p-6 sm:p-12 md:p-16 lg:p-20 relative">
-          {/* Barra superior: Switch de servidor y Logo móvil */}
-          <div className="flex items-center justify-between w-full max-w-md mx-auto mb-6">
-            <button
-              type="button"
-              onClick={() => {
-                const nextUrl = currentServer.includes('test.sapius.com.mx')
-                  ? (envUrls.prod || 'https://sapius.com.mx')
-                  : (envUrls.dev || 'https://test.sapius.com.mx');
-                const label = nextUrl.includes('test') ? 'DESARROLLO (Sapius 2)' : 'PRODUCCIÓN';
-                handleServerSelection(nextUrl, label);
-              }}
-              className={`px-3 py-1.5 rounded-xl text-[11px] font-extrabold tracking-wide transition-all border flex items-center gap-1.5 cursor-pointer hover:scale-105 active:scale-95 ${
-                currentServer.includes('test.sapius.com.mx')
-                  ? 'bg-amber-50 text-amber-700 border-amber-200'
-                  : 'bg-blue-50 text-blue-700 border-blue-200'
-              }`}
-              title="Haz clic para alternar entre Servidor de Desarrollo y Producción"
-            >
-              <span>●</span>
-              <span>{currentServer.includes('test.sapius.com.mx') ? 'DEV: test.sapius.com.mx' : 'PROD: sapius.com.mx'}</span>
-              <span className="text-[10px] underline opacity-75 ml-1">Cambiar</span>
-            </button>
-
+          {/* Barra superior: Logo móvil */}
+          <div className="flex items-center justify-end w-full max-w-md mx-auto mb-6">
             <div className="lg:hidden">
               <LogoSapius className="h-7 text-[#101E33]" />
             </div>
@@ -1082,10 +1019,6 @@ export default function App() {
           activeTab={activeTab}
           selectedCourse={selectedCourse}
           appVersion={appVersion}
-          onServerChange={(url) => {
-            const label = url.includes('test') ? 'DESARROLLO (Sapius 2)' : 'PRODUCCIÓN';
-            handleServerSelection(url, label);
-          }}
         />
       </div>
     );
@@ -1685,10 +1618,6 @@ export default function App() {
           activeTab={activeTab}
           selectedCourse={selectedCourse}
           appVersion={appVersion}
-          onServerChange={(url) => {
-            const label = url.includes('test') ? 'DESARROLLO (Sapius 2)' : 'PRODUCCIÓN';
-            handleServerSelection(url, label);
-          }}
         />
       </div>
     );

@@ -30,6 +30,8 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
   const [feedbackData, setFeedbackData] = useState(null);
   const [showExamTutorial, setShowExamTutorial] = useState(false);
   const [showFeedbackTutorial, setShowFeedbackTutorial] = useState(false);
+  const [showSkipWarning, setShowSkipWarning] = useState(false);
+  const [preventBacktrack, setPreventBacktrack] = useState(false);
   
   const timerRef = useRef(null);
 
@@ -200,7 +202,8 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
         setTotalPages(data.preguntas.last_page);
         setQuestions(data.preguntas.data);
         setQuestionsAll(data.preguntasAll);
-        setCurrentPage(pageNumber);
+        setCurrentPage(data.preguntas.current_page || pageNumber);
+        setPreventBacktrack(Boolean(data.prevent_backtrack || instructionsData?.prueba?.prevent_backtrack));
 
         // Mapear respuestas previamente guardadas en el servidor
         if (data.respuestas_guardadas && data.respuestas_guardadas.length > 0) {
@@ -333,6 +336,14 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
             <div className="text-[11px] sm:text-xs text-slate-500 dark:text-slate-400 font-semibold mt-2">
               Oportunidades restantes: <span className="text-blue-600 dark:text-blue-400">{oportunidades_restantes}</span> • Duración: <span className="text-blue-600 dark:text-blue-400">{prueba?.duracion || 60} minutos</span>
             </div>
+            {Boolean(prueba?.prevent_backtrack) && (
+              <div className="bg-amber-500/10 border border-amber-500/20 rounded-2xl p-3.5 text-left">
+                <strong className="block text-amber-400 text-[11px] sm:text-xs mb-1">Modo secuencial (Sin retroceso)</strong>
+                <p className="text-[10px] text-slate-400 leading-relaxed">
+                  Una vez que avances a la siguiente pregunta no podrás regresar ni modificar respuestas anteriores.
+                </p>
+              </div>
+            )}
           </div>
           <button 
             onClick={handleStartExam}
@@ -453,17 +464,30 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
               </div>
 
               <div className="flex justify-between items-center">
-                 <button 
-                  disabled={currentPage === 1 || loading}
-                  onClick={() => loadPage(currentPage - 1)}
-                  className="py-2.5 px-6 bg-slate-950 dark:bg-white/[0.02] border border-border-main dark:border-white/10 text-slate-500 dark:text-slate-100 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-30 hover:bg-slate-950 dark:hover:bg-white/[0.05]"
-                >
-                  Anterior
-                </button>
+                 {!preventBacktrack ? (
+                   <button 
+                    disabled={currentPage === 1 || loading}
+                    onClick={() => loadPage(currentPage - 1)}
+                    className="py-2.5 px-6 bg-slate-950 dark:bg-white/[0.02] border border-border-main dark:border-white/10 text-slate-500 dark:text-slate-100 rounded-xl text-xs font-semibold cursor-pointer disabled:opacity-30 hover:bg-slate-950 dark:hover:bg-white/[0.05]"
+                  >
+                    Anterior
+                  </button>
+                 ) : <div />}
                 {currentPage < totalPages ? (
                   <button 
                     disabled={loading}
-                    onClick={() => loadPage(currentPage + 1)}
+                    onClick={() => {
+                      if (preventBacktrack) {
+                        const hasUnanswered = questions.some((mainPreg) =>
+                          (mainPreg.grupo_preguntas || []).some((preg) => answers[preg.id] === undefined)
+                        );
+                        if (hasUnanswered) {
+                          setShowSkipWarning(true);
+                          return;
+                        }
+                      }
+                      loadPage(currentPage + 1);
+                    }}
                     className="py-2.5 px-6 bg-blue-600 hover:bg-blue-500 text-[#ffffff] rounded-xl text-xs font-semibold cursor-pointer shadow-md disabled:opacity-50"
                   >
                     Siguiente
@@ -496,8 +520,8 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
                   return (
                     <div 
                       key={idx}
-                      onClick={() => !loading && loadPage(idx + 1)}
-                      className={`recuadro-paginacion p-1.5 rounded-lg cursor-pointer transition-all flex items-center justify-center gap-1 ${containerBg} ${borderStyle}`}
+                      onClick={() => !preventBacktrack && !loading && loadPage(idx + 1)}
+                      className={`recuadro-paginacion p-1.5 rounded-lg transition-all flex items-center justify-center gap-1 ${preventBacktrack ? 'cursor-default' : 'cursor-pointer'} ${preventBacktrack && idx + 1 < currentPage ? 'opacity-50' : ''} ${containerBg} ${borderStyle}`}
                       style={{ minWidth: isAgrupado ? `${40 * subQuestions.length}px` : '36px' }}
                     >
                       {subQuestions.map((subPreg, subIdx) => {
@@ -521,6 +545,35 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
             </div>
           </div>
         </div>
+        {showSkipWarning && (
+          <div className="fixed inset-0 z-[10000] flex items-center justify-center bg-black/60 backdrop-blur-xs p-4">
+            <div className="w-full max-w-md rounded-2xl border border-amber-500/30 bg-slate-900 p-6 shadow-2xl space-y-4 text-white">
+              <h3 className="text-base font-bold text-amber-400">Reactivos sin responder</h3>
+              <p className="text-xs text-slate-300 leading-relaxed">
+                Tienes preguntas sin contestar en esta pantalla. En este examen no puedes regresar a reactivos anteriores; si avanzas ahora, quedarán en blanco definitivamente.
+              </p>
+              <div className="flex justify-end gap-2 pt-2">
+                <button
+                  type="button"
+                  onClick={() => setShowSkipWarning(false)}
+                  className="py-2 px-4 rounded-xl border border-white/15 text-xs font-semibold text-slate-300 hover:bg-white/5 cursor-pointer"
+                >
+                  Volver y contestar
+                </button>
+                <button
+                  type="button"
+                  onClick={() => {
+                    setShowSkipWarning(false);
+                    loadPage(currentPage + 1);
+                  }}
+                  className="py-2 px-4 rounded-xl bg-amber-600 hover:bg-amber-500 text-xs font-semibold text-white cursor-pointer"
+                >
+                  Avanzar sin contestar
+                </button>
+              </div>
+            </div>
+          </div>
+        )}
         {showExamTutorial && (
           <InteractiveTutorial
             customSteps={[
@@ -632,8 +685,9 @@ export default function ExamOverlay({ pruebaId, inscripcionId, feedbackExamenId,
       };
     }).filter(Boolean);
 
-    const totalPreguntas = feedback?.length || 0;
-    const totalCorrectas = feedback?.filter(f => f.is_correct).length || 0;
+    const totalPreguntas = feedbackData.total_preguntas ?? examen?.total_preguntas ?? feedback?.length ?? 0;
+    const totalCorrectas = feedbackData.total_correctas ?? examen?.total_correctas ?? (feedback?.filter(f => f.is_correct).length || 0);
+    const feedbackScope = feedbackData.feedback_scope || 'incorrect_only';
     const scoreTotal = examen?.score_total ?? (totalPreguntas > 0 ? ((totalCorrectas / totalPreguntas) * 10).toFixed(1) : 0);
 
     return (

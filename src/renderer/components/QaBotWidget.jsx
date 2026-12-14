@@ -12,8 +12,7 @@ export default function QaBotWidget({
   currentView, 
   activeTab, 
   selectedCourse,
-  appVersion,
-  onServerChange
+  appVersion
 }) {
   const [isOpen, setIsOpen] = useState(false);
   const [activeTabName, setActiveTabName] = useState('report'); // 'report' | 'logs' | 'env'
@@ -171,35 +170,6 @@ export default function QaBotWidget({
             >
               ✕
             </button>
-          </div>
-
-          {/* Switch Rápido de Entornos */}
-          <div className="px-5 py-2.5 bg-white/[0.02] border-b border-white/5 flex items-center justify-between">
-            <span className="text-[11px] font-semibold text-slate-400">Servidor activo:</span>
-            <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={() => onServerChange('https://test.sapius.com.mx')}
-                className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition-all ${
-                  currentServer.includes('test.sapius.com.mx')
-                    ? 'bg-amber-500 text-slate-950 shadow-sm shadow-amber-500/20'
-                    : 'bg-white/5 hover:bg-white/10 text-slate-300'
-                }`}
-              >
-                TEST (sapius2)
-              </button>
-              <button
-                type="button"
-                onClick={() => onServerChange('https://sapius.com.mx')}
-                className={`px-2.5 py-1 rounded-lg text-[10px] font-extrabold transition-all ${
-                  currentServer.includes('https://sapius.com.mx') && !currentServer.includes('test')
-                    ? 'bg-blue-600 text-white shadow-sm shadow-blue-500/20'
-                    : 'bg-white/5 hover:bg-white/10 text-slate-300'
-                }`}
-              >
-                PROD
-              </button>
-            </div>
           </div>
 
           {/* Navegación por pestañas del Widget */}
