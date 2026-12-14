@@ -1197,9 +1197,6 @@ export default function App() {
         onAccountBlocked={handleAccountBlocked}
         onClose={() => {
           setActiveInteractivePdfId(null);
-          if (activeLesson && selectedCourse) {
-            handleSelectLesson(activeLesson.leccion.id, selectedCourse.curso_programado.id);
-          }
         }}
       />
     );

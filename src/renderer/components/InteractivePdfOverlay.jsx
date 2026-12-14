@@ -677,10 +677,20 @@ export default function InteractivePdfOverlay({ materialId, serverUrl, onClose, 
     <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/95 overflow-hidden text-white">
       {/* Header bar */}
       <header className="flex flex-wrap justify-between items-center gap-3 py-3.5 px-6 border-b border-white/10 bg-slate-900/90 select-none shrink-0">
-        <div className="min-w-0">
-          <h2 className="text-sm sm:text-base font-bold text-white truncate">
-            {material?.titulo || 'Cargando material...'}
-          </h2>
+        <div className="flex items-center gap-3 min-w-0">
+          <button
+            type="button"
+            onClick={handleRequestClose}
+            className="py-1.5 px-3.5 rounded-xl text-xs font-bold bg-white/10 hover:bg-white/20 text-white border border-white/15 cursor-pointer shrink-0 flex items-center gap-1.5 transition-colors"
+            title="Regresar a la clase"
+          >
+            <span>←</span>
+            <span>Volver a la clase</span>
+          </button>
+          <div className="min-w-0">
+            <h2 className="text-sm sm:text-base font-bold text-white truncate">
+              {material?.titulo || 'Cargando material...'}
+            </h2>
           <div className="flex items-center gap-2 text-[11px] text-slate-400 font-medium mt-0.5">
             <span className="uppercase tracking-wider font-bold text-amber-400">PDF Interactivo</span>
             {!loading && !loadError && (
@@ -703,6 +713,7 @@ export default function InteractivePdfOverlay({ materialId, serverUrl, onClose, 
                 )}
               </>
             )}
+          </div>
           </div>
         </div>
 
@@ -793,6 +804,18 @@ export default function InteractivePdfOverlay({ materialId, serverUrl, onClose, 
             >
               {saving ? 'Guardando...' : '💾 Guardar'}
             </button>
+            <button
+              type="button"
+              disabled={saving}
+              onClick={async () => {
+                const ok = await handleSaveAnswers(true);
+                if (ok) onClose();
+              }}
+              className="py-1.5 px-3.5 rounded-lg text-xs font-bold bg-indigo-600 hover:bg-indigo-500 disabled:opacity-60 text-white shadow-lg cursor-pointer"
+              title="Guardar respuestas y regresar al curso"
+            >
+              ✓ Guardar y volver
+            </button>
             {Boolean(material?.allow_download) && (
               <button
                 type="button"
@@ -814,13 +837,7 @@ export default function InteractivePdfOverlay({ materialId, serverUrl, onClose, 
         )}
 
         {(loading || loadError) && (
-          <button
-            type="button"
-            onClick={onClose}
-            className="py-1.5 px-3 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white cursor-pointer border border-white/10"
-          >
-            ✕ Cerrar
-          </button>
+          <div className="w-1" />
         )}
       </header>
 
