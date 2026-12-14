@@ -1,368 +1,386 @@
-import React, { useState, useEffect, useRef } from 'react';
+import React, { useState, useEffect, useRef, useCallback } from 'react';
+
+function sanitizeWinAnsi(text) {
+  return String(text ?? '')
+    .replace(/\t/g, '  ')
+    .replace(/[^\x20-\x7E\xA0-\xFF\r\n]/g, ' ');
+}
+
+function extractFieldValue(entry) {
+  if (entry && typeof entry === 'object') {
+    return String(entry.value ?? '');
+  }
+  return entry !== null && entry !== undefined ? String(entry) : '';
+}
+
+function extractFieldColor(entry, fallback = '#0038a8') {
+  if (entry && typeof entry === 'object' && entry.color) {
+    return entry.color;
+  }
+  return fallback;
+}
+
+function InteractivePdfPage({
+  pdfDoc,
+  pageNum,
+  zoomScale,
+  fields,
+  highlights,
+  inputValues,
+  selectedColor,
+  isHighlighterMode,
+  onInputChange,
+  onAddHighlight,
+  onRemoveHighlight,
+}) {
+  const canvasRef = useRef(null);
+  const overlayRef = useRef(null);
+  const renderTaskRef = useRef(null);
+
+  const [baseSize, setBaseSize] = useState({ width: 612, height: 792 });
+  const [viewportSize, setViewportSize] = useState({
+    width: Math.round(612 * zoomScale),
+    height: Math.round(792 * zoomScale),
+  });
+
+  const [isDrawing, setIsDrawing] = useState(false);
+  const [startPt, setStartPt] = useState({ x: 0, y: 0 });
+  const [draftBox, setDraftBox] = useState(null);
+
+  useEffect(() => {
+    let cancelled = false;
+
+    const render = async () => {
+      if (!pdfDoc || !canvasRef.current) return;
+      try {
+        const page = await pdfDoc.getPage(pageNum);
+        if (cancelled) return;
+
+        const baseVp = page.getViewport({ scale: 1.0 });
+        const vp = page.getViewport({ scale: zoomScale });
+
+        setBaseSize({ width: baseVp.width, height: baseVp.height });
+        setViewportSize({ width: vp.width, height: vp.height });
+
+        const canvas = canvasRef.current;
+        if (!canvas) return;
+        const ctx = canvas.getContext('2d');
+        canvas.width = vp.width;
+        canvas.height = vp.height;
+
+        if (renderTaskRef.current) {
+          try {
+            renderTaskRef.current.cancel();
+          } catch (_) {}
+        }
+
+        const task = page.render({ canvasContext: ctx, viewport: vp });
+        renderTaskRef.current = task;
+        await task.promise;
+      } catch (err) {
+        if (err?.name !== 'RenderingCancelledException') {
+          console.error(`Error rendering page ${pageNum}:`, err);
+        }
+      }
+    };
+
+    render();
+
+    return () => {
+      cancelled = true;
+      if (renderTaskRef.current) {
+        try {
+          renderTaskRef.current.cancel();
+        } catch (_) {}
+      }
+    };
+  }, [pdfDoc, pageNum, zoomScale]);
+
+  const getBoxStyle = (box) => {
+    if (box.unit === 'percent') {
+      return {
+        left: `${box.x}%`,
+        top: `${box.y}%`,
+        width: `${box.width}%`,
+        height: `${box.height}%`,
+      };
+    }
+    const x = parseFloat(box.x) || 0;
+    const y = parseFloat(box.y) || 0;
+    const w = parseFloat(box.width) || 0;
+    const h = parseFloat(box.height) || 0;
+    return {
+      left: `${(x / baseSize.width) * 100}%`,
+      top: `${(y / baseSize.height) * 100}%`,
+      width: `${(w / baseSize.width) * 100}%`,
+      height: `${(h / baseSize.height) * 100}%`,
+    };
+  };
+
+  const getPointInBaseCoords = (clientX, clientY) => {
+    const rect = overlayRef.current.getBoundingClientRect();
+    const rx = Math.max(0, Math.min(rect.width, clientX - rect.left));
+    const ry = Math.max(0, Math.min(rect.height, clientY - rect.top));
+    return {
+      x: (rx / rect.width) * baseSize.width,
+      y: (ry / rect.height) * baseSize.height,
+    };
+  };
+
+  const handleMouseDown = (e) => {
+    if (!isHighlighterMode || !overlayRef.current) return;
+    if (e.target.closest('button')) return;
+    const pt = getPointInBaseCoords(e.clientX, e.clientY);
+    setIsDrawing(true);
+    setStartPt(pt);
+    setDraftBox({ x: pt.x, y: pt.y, width: 0, height: 0 });
+  };
+
+  const handleMouseMove = (e) => {
+    if (!isDrawing || !isHighlighterMode || !overlayRef.current) return;
+    const curr = getPointInBaseCoords(e.clientX, e.clientY);
+    setDraftBox({
+      x: Math.min(startPt.x, curr.x),
+      y: Math.min(startPt.y, curr.y),
+      width: Math.abs(curr.x - startPt.x),
+      height: Math.abs(curr.y - startPt.y),
+    });
+  };
+
+  const handleMouseUp = () => {
+    if (isDrawing && draftBox && draftBox.width > 6 && draftBox.height > 5) {
+      onAddHighlight({
+        id: `hl-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+        page: pageNum,
+        x: Math.round(draftBox.x * 100) / 100,
+        y: Math.round(draftBox.y * 100) / 100,
+        width: Math.round(draftBox.width * 100) / 100,
+        height: Math.round(draftBox.height * 100) / 100,
+        unit: 'pt',
+      });
+    }
+    setIsDrawing(false);
+    setDraftBox(null);
+  };
+
+  const pageFields = fields.filter((f) => Number(f.page) === pageNum);
+  const pageHighlights = highlights.filter((h) => Number(h.page) === pageNum);
+
+  return (
+    <div
+      className="relative mb-6 shadow-2xl bg-white rounded-lg overflow-hidden border border-slate-700/40 select-none mx-auto"
+      style={{ width: `${viewportSize.width}px`, height: `${viewportSize.height}px` }}
+    >
+      <canvas ref={canvasRef} className="block" />
+
+      {/* Capa interactiva */}
+      <div
+        ref={overlayRef}
+        onMouseDown={handleMouseDown}
+        onMouseMove={handleMouseMove}
+        onMouseUp={handleMouseUp}
+        onMouseLeave={handleMouseUp}
+        className={`absolute inset-0 z-10 ${isHighlighterMode ? 'cursor-crosshair' : ''}`}
+      >
+        {/* Resaltados */}
+        {pageHighlights.map((hl) => (
+          <div
+            key={hl.id}
+            style={getBoxStyle(hl)}
+            onClick={(e) => {
+              if (isHighlighterMode) {
+                e.stopPropagation();
+                onRemoveHighlight(hl.id);
+              }
+            }}
+            title={isHighlighterMode ? 'Clic para quitar resaltado' : undefined}
+            className={`absolute bg-yellow-300/45 border border-yellow-500/35 rounded-xs group ${
+              isHighlighterMode ? 'pointer-events-auto cursor-pointer hover:bg-rose-400/45' : 'pointer-events-none'
+            }`}
+          >
+            {isHighlighterMode && (
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation();
+                  onRemoveHighlight(hl.id);
+                }}
+                className="absolute -top-2 -right-2 w-4 h-4 rounded-full bg-rose-600 text-white text-[10px] font-bold flex items-center justify-center opacity-0 group-hover:opacity-100 transition-opacity shadow"
+                title="Quitar resaltado"
+              >
+                ×
+              </button>
+            )}
+          </div>
+        ))}
+
+        {isDrawing && draftBox && (
+          <div
+            style={getBoxStyle({ ...draftBox, unit: 'pt' })}
+            className="absolute bg-yellow-300/40 border border-dashed border-amber-500 pointer-events-none"
+          />
+        )}
+
+        {/* Campos de texto */}
+        {pageFields.map((field) => {
+          const key = field.name || field.id;
+          const rawEntry = inputValues[key] ?? (field.id && inputValues[field.id]) ?? (field.name && inputValues[field.name]);
+          const value = extractFieldValue(rawEntry);
+          const color = extractFieldColor(rawEntry, selectedColor);
+          const fieldHeight = parseFloat(field.height) || 20;
+          const fontSize =
+            fieldHeight < 30
+              ? Math.min(13, Math.max(9.5, fieldHeight * 0.48 * zoomScale))
+              : Math.min(15, Math.max(11, 11 * zoomScale));
+
+          return (
+            <textarea
+              key={field.id || key}
+              value={value}
+              onChange={(e) => onInputChange(field, e.target.value)}
+              placeholder={field.name ? '' : 'Escribe aquí...'}
+              style={{
+                ...getBoxStyle(field),
+                color,
+                fontSize: `${fontSize}px`,
+                lineHeight: 1.25,
+              }}
+              className={`absolute z-20 rounded px-1 py-0.5 outline-none transition-colors resize-none overflow-y-auto whitespace-pre-wrap break-words ${
+                isHighlighterMode
+                  ? 'pointer-events-none opacity-75 bg-amber-500/10 border border-amber-500/30'
+                  : value.trim()
+                  ? 'bg-blue-500/5 border border-blue-500/35 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20'
+                  : 'bg-amber-500/10 border border-amber-500/45 focus:bg-white focus:border-blue-600 focus:ring-2 focus:ring-blue-500/20'
+              }`}
+            />
+          );
+        })}
+      </div>
+    </div>
+  );
+}
 
 /**
  * Componente Overlay para contestar PDFs interactivos de Sapius.
- * Emula el comportamiento completo y la seguridad anti-plagio de viewer.blade.php.
+ * Sin alert()/window.confirm() para evitar falsos bloqueos por window.blur.
  */
 export default function InteractivePdfOverlay({ materialId, serverUrl, onClose, onAccountBlocked }) {
   const [loading, setLoading] = useState(true);
+  const [loadError, setLoadError] = useState(null);
   const [material, setMaterial] = useState(null);
-  const [savedAnswers, setSavedAnswers] = useState({});
   const [fields, setFields] = useState([]);
-  
+  const [pdfDoc, setPdfDoc] = useState(null);
+  const [numPages, setNumPages] = useState(0);
+
   const [zoomScale, setZoomScale] = useState(1.25);
   const [isHighlighterMode, setIsHighlighterMode] = useState(false);
-  const [selectedColor, setSelectedColor] = useState('#0038a8'); // Default to blue ink
+  const [selectedColor, setSelectedColor] = useState('#0038a8');
   const [highlights, setHighlights] = useState([]);
-  const [inputValues, setInputValues] = useState({}); // { [fieldName]: { value, color } }
-  
+  const [inputValues, setInputValues] = useState({});
+
+  const [saving, setSaving] = useState(false);
+  const [downloading, setDownloading] = useState(false);
+  const [hasUnsavedChanges, setHasUnsavedChanges] = useState(false);
+  const [toast, setToast] = useState(null); // { text, type: 'success' | 'error' | 'warning' }
+  const [confirmModal, setConfirmModal] = useState(null); // 'clear-highlights' | 'unsaved-close' | null
+
   // Security / Anti-plagiarism
   const [isBlurred, setIsBlurred] = useState(false);
   const [strikeCount, setStrikeCount] = useState(0);
   const [maxStrikes, setMaxStrikes] = useState(100);
 
-  const pdfDocRef = useRef(null);
-  const viewerContainerRef = useRef(null);
+  const pdfBytesRef = useRef(null);
 
-  // Load material details
-  useEffect(() => {
-    const fetchMaterialDetails = async () => {
-      try {
-        setLoading(true);
-        const res = await window.sapiusAPI.apiGet(`/electron/material-pdfs/${materialId}/show`);
-        if (res?.is_blocked) {
-          onAccountBlocked?.();
-          return;
-        }
-        if (res && res.success) {
-          const mat = res.data.material;
-          const resp = res.data.respuesta;
-          
-          setMaterial(mat);
-          setFields(Array.isArray(mat.fields_config) ? mat.fields_config : []);
-          
-          const rawAnswers = resp?.respuestas || {};
-          if (rawAnswers.inputs) {
-            setInputValues(rawAnswers.inputs);
-            setHighlights(rawAnswers.highlights || []);
-            setSelectedColor(rawAnswers.color || '#0038a8');
-          } else {
-            // Retrocompatibility
-            setInputValues(rawAnswers);
-          }
-        }
-      } catch (err) {
-        console.error("Error loading material details:", err);
-      } finally {
-        setLoading(false);
+  const showToast = useCallback((text, type = 'success') => {
+    setToast({ text, type });
+    setTimeout(() => {
+      setToast((prev) => (prev?.text === text ? null : prev));
+    }, 3500);
+  }, []);
+
+  const loadMaterialAndPdf = useCallback(async () => {
+    try {
+      setLoading(true);
+      setLoadError(null);
+      setPdfDoc(null);
+      pdfBytesRef.current = null;
+
+      const res = await window.sapiusAPI.apiGet(`/electron/material-pdfs/${materialId}/show`);
+      if (res?.is_blocked) {
+        onAccountBlocked?.();
+        return;
       }
-    };
-
-    fetchMaterialDetails();
-  }, [materialId]);
-
-  // Load and Render PDF pages using PDF.js
-  useEffect(() => {
-    if (loading || !material) return;
-
-    const renderPdf = async () => {
-      try {
-        const pdfUrl = `${serverUrl}/api/electron/material-pdfs/${materialId}/download-raw?stream=1`;
-        const response = await fetch(pdfUrl);
-        if (!response.ok) {
-          if (response.status === 403) {
-            const errData = await response.json().catch(() => ({}));
-            if (errData?.is_blocked) {
-              onAccountBlocked?.();
-              return;
-            }
-          }
-          throw new Error(`HTTP ${response.status}`);
-        }
-        const arrayBuffer = await response.arrayBuffer();
-        
-        const pdfDoc = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
-        pdfDocRef.current = pdfDoc;
-        renderAllPages(pdfDoc);
-      } catch (err) {
-        console.error("Error rendering PDF:", err);
+      if (!res || !res.success || !res.data?.material) {
+        throw new Error(res?.message || 'No se pudo cargar la configuración del PDF interactivo.');
       }
-    };
 
-    renderPdf();
-  }, [loading, material, zoomScale]);
+      const mat = res.data.material;
+      const resp = res.data.respuesta;
 
-  const renderAllPages = async (pdfDoc) => {
-    if (!viewerContainerRef.current) return;
-    viewerContainerRef.current.innerHTML = ''; // Clear container
+      let parsedFields = mat.fields_config;
+      if (typeof parsedFields === 'string') {
+        try {
+          parsedFields = JSON.parse(parsedFields);
+        } catch (_) {
+          parsedFields = [];
+        }
+      }
 
-    for (let pageNum = 1; pageNum <= pdfDoc.numPages; pageNum++) {
-      await renderPage(pdfDoc, pageNum);
+      setMaterial(mat);
+      setFields(Array.isArray(parsedFields) ? parsedFields : []);
+
+      let rawAnswers = resp?.respuestas || {};
+      if (typeof rawAnswers === 'string') {
+        try {
+          rawAnswers = JSON.parse(rawAnswers);
+        } catch (_) {
+          rawAnswers = {};
+        }
+      }
+
+      if (rawAnswers && typeof rawAnswers === 'object' && ('inputs' in rawAnswers || 'highlights' in rawAnswers)) {
+        setInputValues(rawAnswers.inputs || {});
+        setHighlights(Array.isArray(rawAnswers.highlights) ? rawAnswers.highlights : []);
+        setSelectedColor(rawAnswers.color || '#0038a8');
+      } else {
+        setInputValues(rawAnswers && typeof rawAnswers === 'object' ? rawAnswers : {});
+        setHighlights([]);
+      }
+      setHasUnsavedChanges(false);
+
+      const pdfUrl = `${serverUrl}/api/electron/material-pdfs/${materialId}/download-raw?stream=1`;
+      const response = await fetch(pdfUrl);
+      if (!response.ok) {
+        if (response.status === 403) {
+          const errData = await response.json().catch(() => ({}));
+          if (errData?.is_blocked) {
+            onAccountBlocked?.();
+            return;
+          }
+          throw new Error(errData?.message || 'No tienes permiso para ver este PDF.');
+        }
+        throw new Error(`Error al descargar el documento (HTTP ${response.status}).`);
+      }
+
+      const arrayBuffer = await response.arrayBuffer();
+      pdfBytesRef.current = new Uint8Array(arrayBuffer.slice(0));
+
+      const doc = await window.pdfjsLib.getDocument({ data: arrayBuffer }).promise;
+      setPdfDoc(doc);
+      setNumPages(doc.numPages || 0);
+    } catch (err) {
+      console.error('Error loading interactive PDF:', err);
+      setLoadError(err?.message || 'Ocurrió un error al cargar el PDF interactivo.');
+    } finally {
+      setLoading(false);
     }
-  };
+  }, [materialId, serverUrl, onAccountBlocked]);
 
-  const renderPage = async (pdfDoc, pageNum) => {
-    const page = await pdfDoc.getPage(pageNum);
-    const viewport = page.getViewport({ scale: zoomScale });
-
-    // Page wrapper
-    const wrapper = document.createElement('div');
-    wrapper.className = 'relative mb-6 shadow-2xl bg-white rounded-lg overflow-hidden border border-white/5 select-none mx-auto';
-    wrapper.style.width = `${viewport.width}px`;
-    wrapper.style.height = `${viewport.height}px`;
-
-    // Canvas
-    const canvas = document.createElement('canvas');
-    canvas.width = viewport.width;
-    canvas.height = viewport.height;
-    wrapper.appendChild(canvas);
-
-    // Overlay container for interactive items
-    const overlay = document.createElement('div');
-    overlay.className = 'absolute inset-0 z-10';
-    overlay.id = `page-overlay-${pageNum}`;
-    overlay.dataset.pageNum = pageNum;
-    wrapper.appendChild(overlay);
-
-    // Render page
-    const renderContext = {
-      canvasContext: canvas.getContext('2d'),
-      viewport: viewport
-    };
-    await page.render(renderContext).promise;
-
-    viewerContainerRef.current.appendChild(wrapper);
-  };
-
-  // Render fields and highlights over pages after DOM is generated
   useEffect(() => {
-    if (loading || !material || !pdfDocRef.current) return;
+    loadMaterialAndPdf();
+  }, [loadMaterialAndPdf]);
 
-    // Render interactive inputs
-    fields.forEach(field => {
-      const pageOverlay = document.getElementById(`page-overlay-${field.page}`);
-      if (!pageOverlay) return;
-
-      // Check if text area already exists
-      let textarea = document.getElementById(`input-${field.name}`);
-      if (!textarea) {
-        textarea = document.createElement('textarea');
-        textarea.id = `input-${field.name}`;
-        textarea.className = 'absolute z-20 bg-amber-500/10 border border-amber-500/40 rounded px-1 text-slate-800 outline-none transition-all focus:bg-white focus:border-blue-500 resize-none overflow-y-auto whitespace-pre-wrap break-words';
-        
-        // Initial value & color
-        const savedData = inputValues[field.name];
-        let val = '';
-        let col = '#0038a8';
-        if (savedData) {
-          if (typeof savedData === 'object') {
-            val = savedData.value || '';
-            col = savedData.color || '#0038a8';
-          } else {
-            val = savedData;
-          }
-        }
-        textarea.value = val;
-        textarea.style.color = col;
-        textarea.dataset.color = col;
-
-        // Sync values to local react state on type
-        textarea.addEventListener('input', (e) => {
-          const value = e.target.value;
-          setInputValues(prev => ({
-            ...prev,
-            [field.name]: {
-              value: value,
-              color: textarea.dataset.color || '#0038a8'
-            }
-          }));
-        });
-
-        // Ink color dot selector element inside container
-        const colorSelector = document.createElement('div');
-        colorSelector.className = 'absolute z-30 flex gap-1 opacity-0 hover:opacity-100 transition-opacity bg-slate-900/90 border border-white/10 rounded px-1.5 py-0.5 pointer-events-auto';
-        
-        // Dynamic positioning of color selector right next to the textarea
-        const fieldY = parseFloat(field.y);
-        const fieldH = parseFloat(field.height);
-        colorSelector.style.left = `${(parseFloat(field.x) + parseFloat(field.width)) * zoomScale - 45}px`;
-        colorSelector.style.top = `${(fieldY + fieldH) * zoomScale + 2}px`;
-
-        const blackDot = document.createElement('span');
-        blackDot.className = 'w-3 h-3 rounded-full cursor-pointer border border-white/30 bg-black';
-        blackDot.addEventListener('click', (e) => {
-          e.stopPropagation();
-          textarea.style.color = '#000000';
-          textarea.dataset.color = '#000000';
-          setInputValues(prev => ({
-            ...prev,
-            [field.name]: {
-              ...prev[field.name],
-              color: '#000000'
-            }
-          }));
-        });
-
-        const blueDot = document.createElement('span');
-        blueDot.className = 'w-3 h-3 rounded-full cursor-pointer border border-white/30 bg-blue-700';
-        blueDot.addEventListener('click', (e) => {
-          e.stopPropagation();
-          textarea.style.color = '#0038a8';
-          textarea.dataset.color = '#0038a8';
-          setInputValues(prev => ({
-            ...prev,
-            [field.name]: {
-              ...prev[field.name],
-              color: '#0038a8'
-            }
-          }));
-        });
-
-        colorSelector.appendChild(blackDot);
-        colorSelector.appendChild(blueDot);
-
-        pageOverlay.appendChild(textarea);
-        pageOverlay.appendChild(colorSelector);
-      }
-
-      // Update positions for zoom scale
-      textarea.style.left = `${parseFloat(field.x) * zoomScale}px`;
-      textarea.style.top = `${parseFloat(field.y) * zoomScale}px`;
-      textarea.style.width = `${parseFloat(field.width) * zoomScale}px`;
-      textarea.style.height = `${parseFloat(field.height) * zoomScale}px`;
-      
-      const fieldHeight = parseFloat(field.height);
-      if (fieldHeight < 30) {
-        textarea.style.fontSize = `${Math.min(13, Math.max(10, fieldHeight * 0.45 * zoomScale))}px`;
-      } else {
-        textarea.style.fontSize = `${Math.min(15, Math.max(11, 11 * zoomScale))}px`;
-      }
-    });
-
-    // Render Highlights
-    document.querySelectorAll('.pdf-highlight').forEach(el => el.remove());
-    highlights.forEach(hl => {
-      const pageOverlay = document.getElementById(`page-overlay-${hl.page}`);
-      if (!pageOverlay) return;
-
-      const element = document.createElement('div');
-      element.className = 'absolute bg-yellow-500/35 border border-yellow-500/10 rounded pointer-events-auto pdf-highlight cursor-pointer hover:bg-red-500/40 z-15';
-      element.style.left = `${hl.x * zoomScale}px`;
-      element.style.top = `${hl.y * zoomScale}px`;
-      element.style.width = `${hl.width * zoomScale}px`;
-      element.style.height = `${hl.height * zoomScale}px`;
-
-      // Click highlight to remove in marcatexto mode
-      element.addEventListener('click', (e) => {
-        if (isHighlighterMode) {
-          e.stopPropagation();
-          element.remove();
-          setHighlights(prev => prev.filter(h => h.id !== hl.id));
-        }
-      });
-
-      pageOverlay.appendChild(element);
-    });
-
-  }, [loading, material, fields, highlights, zoomScale, isHighlighterMode]);
-
-  // Handle Highlighter mouse drawing
-  useEffect(() => {
-    if (loading || !material || !isHighlighterMode) return;
-
-    let isDrawing = false;
-    let startX, startY;
-    let currentHighlight = null;
-    let activeOverlay = null;
-
-    const handleMouseDown = (e) => {
-      if (!isHighlighterMode) return;
-      
-      const overlay = e.currentTarget;
-      if (e.target !== overlay) return; // Must click overlay directly
-      
-      isDrawing = true;
-      activeOverlay = overlay;
-      const rect = overlay.getBoundingClientRect();
-      startX = e.clientX - rect.left;
-      startY = e.clientY - rect.top;
-
-      currentHighlight = document.createElement('div');
-      currentHighlight.className = 'absolute bg-yellow-400/40 border border-yellow-500/20 rounded z-15 pointer-events-none';
-      currentHighlight.style.left = `${startX}px`;
-      currentHighlight.style.top = `${startY}px`;
-      overlay.appendChild(currentHighlight);
-    };
-
-    const handleMouseMove = (e) => {
-      if (!isDrawing || !currentHighlight || !activeOverlay) return;
-
-      const rect = activeOverlay.getBoundingClientRect();
-      const currentX = e.clientX - rect.left;
-      const currentY = e.clientY - rect.top;
-
-      const x = Math.min(startX, currentX);
-      const y = Math.min(startY, currentY);
-      const width = Math.abs(startX - currentX);
-      const height = Math.abs(startY - currentY);
-
-      currentHighlight.style.left = `${x}px`;
-      currentHighlight.style.top = `${y}px`;
-      currentHighlight.style.width = `${width}px`;
-      currentHighlight.style.height = `${height}px`;
-    };
-
-    const handleMouseUp = () => {
-      if (!isDrawing || !currentHighlight || !activeOverlay) return;
-      isDrawing = false;
-
-      const pageNum = parseInt(activeOverlay.dataset.pageNum);
-      const left = parseFloat(currentHighlight.style.left);
-      const top = parseFloat(currentHighlight.style.top);
-      const width = parseFloat(currentHighlight.style.width);
-      const height = parseFloat(currentHighlight.style.height);
-
-      if (width > 5 && height > 5) {
-        const highlightId = `hl-${Date.now()}-${Math.random().toString(36).substr(2, 5)}`;
-        
-        // Save relative coordinates at scale = 1.0
-        setHighlights(prev => [
-          ...prev,
-          {
-            id: highlightId,
-            page: pageNum,
-            x: left / zoomScale,
-            y: top / zoomScale,
-            width: width / zoomScale,
-            height: height / zoomScale
-          }
-        ]);
-      } else {
-        currentHighlight.remove();
-      }
-
-      currentHighlight = null;
-      activeOverlay = null;
-    };
-
-    // Attach to all page overlays
-    const overlays = document.querySelectorAll('[id^="page-overlay-"]');
-    overlays.forEach(overlay => {
-      overlay.addEventListener('mousedown', handleMouseDown);
-    });
-    window.addEventListener('mousemove', handleMouseMove);
-    window.addEventListener('mouseup', handleMouseUp);
-
-    return () => {
-      overlays.forEach(overlay => {
-        overlay.removeEventListener('mousedown', handleMouseDown);
-      });
-      window.removeEventListener('mousemove', handleMouseMove);
-      window.removeEventListener('mouseup', handleMouseUp);
-    };
-  }, [loading, material, isHighlighterMode, zoomScale]);
-
-  // Anti-Plagiarism Security Listeners (Blur on focus loss; free text typing allowed inside PDF fields)
+  // Anti-Plagiarism Security Listeners
   useEffect(() => {
     const handleBlur = () => setIsBlurred(true);
     const handleFocus = () => setIsBlurred(false);
@@ -403,25 +421,17 @@ export default function InteractivePdfOverlay({ materialId, serverUrl, onClose, 
     let nextMaxStrikes = maxStrikes;
     let isBlocked = false;
 
-    // Register strike on Laravel server (0-100 scale)
     if (window.sapiusAPI) {
       const res = await window.sapiusAPI.apiPost('/register-strike', {
         action,
-        details: `Interactive PDF Mode - ${reason}`
+        details: `Interactive PDF Mode - ${reason}`,
       });
       const payload = res?.data || res;
       if (payload) {
-        if (typeof payload.strikes === 'number') {
-          nextStrikes = payload.strikes;
-        }
-        if (typeof payload.max_strikes === 'number') {
-          nextMaxStrikes = payload.max_strikes;
-        }
+        if (typeof payload.strikes === 'number') nextStrikes = payload.strikes;
+        if (typeof payload.max_strikes === 'number') nextMaxStrikes = payload.max_strikes;
         isBlocked = Boolean(
-          res?.is_blocked ||
-          payload.is_blocked ||
-          payload.blocked ||
-          payload.status === 'blocked'
+          res?.is_blocked || payload.is_blocked || payload.blocked || payload.status === 'blocked',
         );
       }
     }
@@ -430,96 +440,122 @@ export default function InteractivePdfOverlay({ materialId, serverUrl, onClose, 
     setMaxStrikes(nextMaxStrikes);
 
     if (isBlocked || nextStrikes >= nextMaxStrikes) {
-      alert("Límite de strikes excedido. Tu cuenta ha sido bloqueada por seguridad.");
-      if (onAccountBlocked) {
-        onAccountBlocked();
-      } else {
-        onClose();
-      }
+      onAccountBlocked ? onAccountBlocked() : onClose();
       return;
     }
 
-    alert(`[ADVERTENCIA ANTI-PLAGIO]\nStrikes: ${nextStrikes}/${nextMaxStrikes} — ${reason}`);
+    showToast(`Advertencia (${nextStrikes}/${nextMaxStrikes}): ${reason}`, 'warning');
   };
 
-  // Save Answers to Laravel
-  const handleSaveAnswers = async () => {
+  const handleInputChange = (field, value) => {
+    const key = field.name || field.id;
+    setInputValues((prev) => ({
+      ...prev,
+      [key]: {
+        value,
+        color: selectedColor,
+      },
+    }));
+    setHasUnsavedChanges(true);
+  };
+
+  const handleAddHighlight = (newHl) => {
+    setHighlights((prev) => [...prev, newHl]);
+    setHasUnsavedChanges(true);
+  };
+
+  const handleRemoveHighlight = (id) => {
+    setHighlights((prev) => prev.filter((h) => h.id !== id));
+    setHasUnsavedChanges(true);
+  };
+
+  const handleSaveAnswers = async (silent = false) => {
     try {
+      setSaving(true);
       const payload = {
         inputs: inputValues,
-        highlights: highlights,
-        color: selectedColor
+        highlights,
+        color: selectedColor,
       };
-      
+
       const res = await window.sapiusAPI.apiPost(`/electron/material-pdfs/${materialId}/save-answers`, {
-        respuestas: payload
+        respuestas: payload,
       });
 
       if (res?.is_blocked) {
         onAccountBlocked?.();
-        return;
+        return false;
       }
 
       if (res && res.success) {
-        alert("Respuestas guardadas exitosamente.");
+        setHasUnsavedChanges(false);
+        if (!silent) showToast('✓ Respuestas guardadas correctamente.', 'success');
+        return true;
       } else {
-        alert("Error al guardar respuestas.");
+        if (!silent) showToast(res?.message || 'Error al guardar respuestas.', 'error');
+        return false;
       }
     } catch (err) {
       console.error(err);
-      alert("Error de conexión al guardar.");
+      if (!silent) showToast('Error de conexión al guardar respuestas.', 'error');
+      return false;
+    } finally {
+      setSaving(false);
     }
   };
 
-  // Compile filled PDF using pdf-lib on client and download
   const handleDownloadResolved = async () => {
     if (!material?.allow_download) {
-      alert("La descarga de este documento no está habilitada.");
+      showToast('La descarga de este documento no está habilitada.', 'warning');
       return;
     }
     try {
-      // Fetch original PDF bytes
-      const pdfUrl = `${serverUrl}/api/electron/material-pdfs/${materialId}/download-raw`;
-      const response = await fetch(pdfUrl);
-      if (!response.ok) {
-        if (response.status === 403) {
-          const errData = await response.json().catch(() => ({}));
-          if (errData?.is_blocked) {
-            onAccountBlocked?.();
+      setDownloading(true);
+      await handleSaveAnswers(true);
+
+      let existingPdfBytes = pdfBytesRef.current;
+      if (!existingPdfBytes) {
+        const pdfUrl = `${serverUrl}/api/electron/material-pdfs/${materialId}/download-raw`;
+        const response = await fetch(pdfUrl);
+        if (!response.ok) {
+          if (response.status === 403) {
+            const errData = await response.json().catch(() => ({}));
+            if (errData?.is_blocked) {
+              onAccountBlocked?.();
+              return;
+            }
+            showToast(errData?.message || 'No tienes permiso para descargar este PDF.', 'error');
             return;
           }
-          alert(errData?.message || "No tienes permiso para descargar este PDF.");
-          return;
+          throw new Error(`HTTP ${response.status}`);
         }
-        throw new Error(`HTTP ${response.status}`);
+        existingPdfBytes = new Uint8Array(await response.arrayBuffer());
       }
-      const existingPdfBytes = await response.arrayBuffer();
 
-      // Load PDF via pdf-lib
       const { PDFDocument, rgb, StandardFonts } = window.PDFLib;
-      const pdfDoc = await PDFDocument.load(existingPdfBytes);
-      const helveticaFont = await pdfDoc.embedFont(StandardFonts.Helvetica);
-      const pages = pdfDoc.getPages();
+      const pdfDocLib = await PDFDocument.load(existingPdfBytes);
+      const helveticaFont = await pdfDocLib.embedFont(StandardFonts.Helvetica);
+      const pages = pdfDocLib.getPages();
 
-      // Helper to convert hex to RGB
       const hexToRgb = (hex) => {
-        if (!hex) return { r: 0.0, g: 0.0, b: 0.0 };
-        const shorthandRegex = /^#?([a-f\d])([a-f\d])([a-f\d])$/i;
-        const fullHex = hex.replace(shorthandRegex, (m, r, g, b) => r + r + g + g + b + b);
+        if (!hex) return { r: 0, g: 0, b: 0 };
+        const fullHex = hex.replace(/^#?([a-f\d])([a-f\d])([a-f\d])$/i, (m, r, g, b) => r + r + g + g + b + b);
         const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(fullHex);
-        return result ? {
-          r: parseInt(result[1], 16) / 255,
-          g: parseInt(result[2], 16) / 255,
-          b: parseInt(result[3], 16) / 255
-        } : { r: 0.0, g: 0.0, b: 0.0 };
+        return result
+          ? {
+              r: parseInt(result[1], 16) / 255,
+              g: parseInt(result[2], 16) / 255,
+              b: parseInt(result[3], 16) / 255,
+            }
+          : { r: 0, g: 0, b: 0 };
       };
 
-      // Helper to split text for pdf-lib text wrapping
       const getWrappedLines = (textStr, font, fontSize, maxWidth) => {
-        const rawParagraphs = textStr.split(/\r?\n/);
+        const clean = sanitizeWinAnsi(textStr);
+        const rawParagraphs = clean.split(/\r?\n/);
         const resultLines = [];
 
-        rawParagraphs.forEach(para => {
+        rawParagraphs.forEach((para) => {
           if (!para.trim()) {
             resultLines.push('');
             return;
@@ -527,12 +563,12 @@ export default function InteractivePdfOverlay({ materialId, serverUrl, onClose, 
           const words = para.split(' ');
           let currentLine = '';
 
-          words.forEach(word => {
-            const testLine = currentLine ? (currentLine + ' ' + word) : word;
+          words.forEach((word) => {
+            const testLine = currentLine ? `${currentLine} ${word}` : word;
             let testWidth = 0;
             try {
               testWidth = font.widthOfTextAtSize(testLine, fontSize);
-            } catch (e) {
+            } catch (_) {
               testWidth = testLine.length * (fontSize * 0.5);
             }
             if (testWidth <= maxWidth || !currentLine) {
@@ -542,170 +578,386 @@ export default function InteractivePdfOverlay({ materialId, serverUrl, onClose, 
               currentLine = word;
             }
           });
-          if (currentLine) {
-            resultLines.push(currentLine);
-          }
+          if (currentLine) resultLines.push(currentLine);
         });
 
         return resultLines;
       };
 
-      // Burn Highlights
-      highlights.forEach(hl => {
-        const pageIndex = hl.page - 1;
+      highlights.forEach((hl) => {
+        const pageIndex = Number(hl.page) - 1;
         if (pageIndex < 0 || pageIndex >= pages.length) return;
-
         const page = pages[pageIndex];
-        const pdfY = page.getHeight() - (parseFloat(hl.y) + parseFloat(hl.height));
+        const pw = page.getWidth();
+        const ph = page.getHeight();
+
+        const x = hl.unit === 'percent' ? (parseFloat(hl.x) / 100) * pw : parseFloat(hl.x);
+        const y = hl.unit === 'percent' ? (parseFloat(hl.y) / 100) * ph : parseFloat(hl.y);
+        const w = hl.unit === 'percent' ? (parseFloat(hl.width) / 100) * pw : parseFloat(hl.width);
+        const h = hl.unit === 'percent' ? (parseFloat(hl.height) / 100) * ph : parseFloat(hl.height);
 
         page.drawRectangle({
-          x: parseFloat(hl.x),
-          y: pdfY,
-          width: parseFloat(hl.width),
-          height: parseFloat(hl.height),
-          color: rgb(1.0, 1.0, 0.0), // Yellow highlighter
-          opacity: 0.35
+          x,
+          y: ph - (y + h),
+          width: w,
+          height: h,
+          color: rgb(1.0, 1.0, 0.0),
+          opacity: 0.35,
         });
       });
 
-      // Burn inputs text
-      fields.forEach(field => {
-        const ans = inputValues[field.name];
-        if (!ans) return;
-
-        const text = typeof ans === 'object' ? (ans.value || '') : (ans || '');
+      fields.forEach((field) => {
+        const key = field.name || field.id;
+        const ans = inputValues[key] ?? (field.id && inputValues[field.id]) ?? (field.name && inputValues[field.name]);
+        const text = extractFieldValue(ans);
         if (!text.trim()) return;
 
-        const pageIndex = field.page - 1;
+        const pageIndex = Number(field.page) - 1;
         if (pageIndex < 0 || pageIndex >= pages.length) return;
-
         const page = pages[pageIndex];
-        const fieldH = parseFloat(field.height);
-        
-        let pdfFontSize = 10;
-        if (fieldH < 30) {
-          pdfFontSize = Math.min(12, Math.max(9, fieldH * 0.48));
-        } else {
-          pdfFontSize = Math.min(11, Math.max(9, 10));
-        }
+        const pw = page.getWidth();
+        const ph = page.getHeight();
+
+        const fx = field.unit === 'percent' ? (parseFloat(field.x) / 100) * pw : parseFloat(field.x);
+        const fy = field.unit === 'percent' ? (parseFloat(field.y) / 100) * ph : parseFloat(field.y);
+        const fw = field.unit === 'percent' ? (parseFloat(field.width) / 100) * pw : parseFloat(field.width);
+        const fh = field.unit === 'percent' ? (parseFloat(field.height) / 100) * ph : parseFloat(field.height);
+
+        const pdfFontSize = fh < 30 ? Math.min(12, Math.max(8.5, fh * 0.48)) : 10;
         const lineHeight = pdfFontSize * 1.25;
+        const color = hexToRgb(extractFieldColor(ans, selectedColor));
 
-        const colorHex = typeof ans === 'object' ? (ans.color || '#0038a8') : '#0038a8';
-        const color = hexToRgb(colorHex);
-
-        const lines = getWrappedLines(text, helveticaFont, pdfFontSize, parseFloat(field.width) - 6);
+        const lines = getWrappedLines(text, helveticaFont, pdfFontSize, Math.max(20, fw - 6));
 
         lines.forEach((line, index) => {
-          const lineY = page.getHeight() - (parseFloat(field.y) + pdfFontSize + 3 + (index * lineHeight));
+          const lineY = ph - (fy + pdfFontSize + 3 + index * lineHeight);
+          if (lineY < 0) return;
           page.drawText(line, {
-            x: parseFloat(field.x) + 3,
+            x: fx + 3,
             y: lineY,
             size: pdfFontSize,
             font: helveticaFont,
-            color: rgb(color.r, color.g, color.b)
+            color: rgb(color.r, color.g, color.b),
           });
         });
       });
 
-      // Save PDF bytes and download locally
-      const pdfBytes = await pdfDoc.save();
+      const pdfBytes = await pdfDocLib.save();
       const blob = new Blob([pdfBytes], { type: 'application/pdf' });
+      const url = URL.createObjectURL(blob);
       const link = document.createElement('a');
-      link.href = URL.createObjectURL(blob);
-      link.download = `${material.titulo}_resuelto.pdf`;
+      link.href = url;
+      link.download = `${(material.titulo || 'material').replace(/[\\/:*?"<>|]/g, '_')}_resuelto.pdf`;
       link.click();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+      showToast('📥 PDF resuelto descargado.', 'success');
     } catch (err) {
       console.error(err);
-      alert("Error al compilar y descargar el PDF.");
+      showToast('Error al compilar y descargar el PDF.', 'error');
+    } finally {
+      setDownloading(false);
     }
   };
 
+  const handleRequestClose = () => {
+    if (hasUnsavedChanges) {
+      setConfirmModal('unsaved-close');
+    } else {
+      onClose();
+    }
+  };
+
+  const answeredCount = fields.filter((f) => {
+    const key = f.name || f.id;
+    const raw = inputValues[key] ?? (f.id && inputValues[f.id]) ?? (f.name && inputValues[f.name]);
+    return extractFieldValue(raw).trim().length > 0;
+  }).length;
+
   return (
-    <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/95 overflow-hidden">
+    <div className="fixed inset-0 z-50 flex flex-col bg-slate-950/95 overflow-hidden text-white">
       {/* Header bar */}
-      <header className="flex justify-between items-center py-4 px-6 border-b border-white/5 bg-slate-900/60 select-none">
-        <div>
-          <h2 className="text-sm sm:text-base font-bold text-white">
-            Material: {material?.titulo || 'Cargando...'}
+      <header className="flex flex-wrap justify-between items-center gap-3 py-3.5 px-6 border-b border-white/10 bg-slate-900/90 select-none shrink-0">
+        <div className="min-w-0">
+          <h2 className="text-sm sm:text-base font-bold text-white truncate">
+            {material?.titulo || 'Cargando material...'}
           </h2>
-          <span className="text-[10px] text-slate-400 font-bold uppercase tracking-wider block mt-0.5">
-            PDF Interactivo
-          </span>
+          <div className="flex items-center gap-2 text-[11px] text-slate-400 font-medium mt-0.5">
+            <span className="uppercase tracking-wider font-bold text-amber-400">PDF Interactivo</span>
+            {!loading && !loadError && (
+              <>
+                <span>•</span>
+                <span>{numPages} {numPages === 1 ? 'página' : 'páginas'}</span>
+                {fields.length > 0 && (
+                  <>
+                    <span>•</span>
+                    <span className="text-blue-300 font-semibold">
+                      {answeredCount}/{fields.length} campos
+                    </span>
+                  </>
+                )}
+                {hasUnsavedChanges && (
+                  <>
+                    <span>•</span>
+                    <span className="text-amber-300 font-semibold">Sin guardar</span>
+                  </>
+                )}
+              </>
+            )}
+          </div>
         </div>
-        
+
         {/* Tools bar */}
-        {!loading && (
-          <div className="flex items-center gap-3">
-            <button 
-              onClick={() => setIsHighlighterMode(!isHighlighterMode)}
-              className={`py-1.5 px-3 rounded-lg text-xs font-bold transition cursor-pointer flex items-center gap-1.5 ${isHighlighterMode ? 'bg-amber-500 text-slate-950 font-extrabold' : 'bg-white/5 text-amber-400 hover:bg-white/10'}`}
-            >
-              🖍️ Marcatextos
-            </button>
-            <button 
-              onClick={() => {
-                if (window.confirm('¿Deseas limpiar todos los resaltados?')) setHighlights([]);
-              }}
-              className="py-1.5 px-3 rounded-lg text-xs font-bold bg-white/5 text-rose-400 hover:bg-white/10 cursor-pointer"
-            >
-              🧹 Limpiar Marcados
-            </button>
-            <div className="flex border border-white/10 rounded-lg overflow-hidden shrink-0">
-              <button 
-                onClick={() => setZoomScale(s => Math.max(0.7, s - 0.15))}
-                className="py-1.5 px-3 bg-white/5 hover:bg-white/10 text-white font-bold text-xs cursor-pointer"
+        {!loading && !loadError && (
+          <div className="flex flex-wrap items-center gap-2">
+            <div className="flex items-center bg-slate-950/60 border border-white/10 rounded-lg p-0.5">
+              <button
+                type="button"
+                onClick={() => setIsHighlighterMode(false)}
+                className={`py-1.5 px-3 rounded-md text-xs font-bold transition cursor-pointer ${
+                  !isHighlighterMode ? 'bg-blue-600 text-white shadow' : 'text-slate-300 hover:text-white'
+                }`}
               >
-                - Zoom
+                ✍️ Escribir
               </button>
-              <button 
-                onClick={() => setZoomScale(s => Math.min(2.5, s + 0.15))}
-                className="py-1.5 px-3 bg-white/5 hover:bg-white/10 text-white font-bold text-xs border-l border-white/10 cursor-pointer"
+              <button
+                type="button"
+                onClick={() => setIsHighlighterMode(true)}
+                className={`py-1.5 px-3 rounded-md text-xs font-bold transition cursor-pointer ${
+                  isHighlighterMode ? 'bg-amber-400 text-slate-950 font-extrabold shadow' : 'text-slate-300 hover:text-white'
+                }`}
               >
-                + Zoom
+                🖍️ Marcatextos
               </button>
             </div>
-            
-            <button 
-              onClick={handleSaveAnswers}
-              className="py-1.5 px-4 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-500 text-white shadow-lg cursor-pointer"
-            >
-              💾 Guardar Respuestas
-            </button>
-            {Boolean(material?.allow_download) && (
-              <button 
-                onClick={handleDownloadResolved}
-                className="py-1.5 px-4 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 text-white shadow-lg cursor-pointer"
+
+            {/* Selector de tinta */}
+            <div className="flex items-center gap-1.5 bg-slate-950/60 border border-white/10 rounded-lg px-2.5 py-1.5">
+              <span className="text-[10px] text-slate-400 font-bold uppercase hidden sm:inline">Tinta:</span>
+              <button
+                type="button"
+                onClick={() => setSelectedColor('#0038a8')}
+                title="Azul Tinta"
+                className={`w-4 h-4 rounded-full cursor-pointer border-2 transition-transform ${
+                  selectedColor === '#0038a8' ? 'border-white scale-115 ring-2 ring-blue-400/50' : 'border-white/30'
+                }`}
+                style={{ backgroundColor: '#0038a8' }}
+              />
+              <button
+                type="button"
+                onClick={() => setSelectedColor('#000000')}
+                title="Negro"
+                className={`w-4 h-4 rounded-full cursor-pointer border-2 transition-transform ${
+                  selectedColor === '#000000' ? 'border-white scale-115 ring-2 ring-slate-400/50' : 'border-white/30'
+                }`}
+                style={{ backgroundColor: '#000000' }}
+              />
+            </div>
+
+            {highlights.length > 0 && (
+              <button
+                type="button"
+                onClick={() => setConfirmModal('clear-highlights')}
+                className="py-1.5 px-3 rounded-lg text-xs font-bold bg-white/5 text-rose-400 hover:bg-rose-500/15 border border-white/10 cursor-pointer"
               >
-                📥 Descargar Resuelto
+                🧹 Limpiar ({highlights.length})
               </button>
             )}
-            <button 
-              onClick={onClose}
-              className="py-1.5 px-3 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white cursor-pointer"
+
+            <div className="flex items-center border border-white/10 rounded-lg overflow-hidden shrink-0 bg-slate-950/60">
+              <button
+                type="button"
+                onClick={() => setZoomScale((s) => Math.max(0.7, Number((s - 0.15).toFixed(2))))}
+                className="py-1.5 px-2.5 hover:bg-white/10 text-white font-bold text-xs cursor-pointer"
+                title="Alejar"
+              >
+                −
+              </button>
+              <span className="px-2 text-[11px] font-mono font-bold text-slate-300">
+                {Math.round(zoomScale * 100)}%
+              </span>
+              <button
+                type="button"
+                onClick={() => setZoomScale((s) => Math.min(2.4, Number((s + 0.15).toFixed(2))))}
+                className="py-1.5 px-2.5 hover:bg-white/10 text-white font-bold text-xs border-l border-white/10 cursor-pointer"
+                title="Acercar"
+              >
+                +
+              </button>
+            </div>
+
+            <button
+              type="button"
+              disabled={saving}
+              onClick={() => handleSaveAnswers(false)}
+              className="py-1.5 px-4 rounded-lg text-xs font-bold bg-blue-600 hover:bg-blue-500 disabled:opacity-60 text-white shadow-lg cursor-pointer"
+            >
+              {saving ? 'Guardando...' : '💾 Guardar'}
+            </button>
+            {Boolean(material?.allow_download) && (
+              <button
+                type="button"
+                disabled={downloading}
+                onClick={handleDownloadResolved}
+                className="py-1.5 px-4 rounded-lg text-xs font-bold bg-emerald-600 hover:bg-emerald-500 disabled:opacity-60 text-white shadow-lg cursor-pointer"
+              >
+                {downloading ? 'Generando...' : '📥 Descargar Resuelto'}
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={handleRequestClose}
+              className="py-1.5 px-3 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white cursor-pointer border border-white/10"
             >
               ✕ Cerrar
             </button>
           </div>
         )}
+
+        {(loading || loadError) && (
+          <button
+            type="button"
+            onClick={onClose}
+            className="py-1.5 px-3 rounded-lg text-xs font-bold bg-slate-800 hover:bg-slate-700 text-white cursor-pointer border border-white/10"
+          >
+            ✕ Cerrar
+          </button>
+        )}
       </header>
 
+      {/* Toast interno */}
+      {toast && (
+        <div className="fixed top-20 right-6 z-50">
+          <div
+            className={`px-4 py-2.5 rounded-xl text-xs font-bold shadow-2xl border backdrop-blur-md ${
+              toast.type === 'success'
+                ? 'bg-emerald-600/95 border-emerald-400/40 text-white'
+                : toast.type === 'warning'
+                ? 'bg-amber-500/95 border-amber-300/40 text-slate-950'
+                : 'bg-rose-600/95 border-rose-400/40 text-white'
+            }`}
+          >
+            {toast.text}
+          </div>
+        </div>
+      )}
+
       {/* Main content scrollarea */}
-      <main className="grow overflow-auto p-6 flex flex-col items-center">
+      <main className="grow overflow-auto p-6 flex flex-col items-center bg-[#070b14]">
         {loading ? (
-          <div className="my-auto text-center text-slate-500 text-xs sm:text-sm">
-            <div className="w-6 h-6 border-2 border-white/10 border-t-blue-500 rounded-full animate-spin mx-auto mb-3"></div>
+          <div className="my-auto text-center text-slate-400 text-xs sm:text-sm">
+            <div className="w-8 h-8 border-2 border-white/10 border-t-blue-500 rounded-full animate-spin mx-auto mb-3"></div>
             Cargando material interactivo...
           </div>
+        ) : loadError ? (
+          <div className="my-auto bg-slate-900 border border-rose-500/30 rounded-2xl p-6 max-w-md text-center space-y-4">
+            <span className="text-3xl block">⚠️</span>
+            <h3 className="text-sm font-bold text-white">No se pudo abrir el PDF</h3>
+            <p className="text-xs text-slate-400">{loadError}</p>
+            <div className="flex justify-center gap-2">
+              <button
+                type="button"
+                onClick={loadMaterialAndPdf}
+                className="py-2 px-4 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer"
+              >
+                Reintentar
+              </button>
+              <button
+                type="button"
+                onClick={onClose}
+                className="py-2 px-4 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                Volver
+              </button>
+            </div>
+          </div>
         ) : (
-          <div 
-            ref={viewerContainerRef}
-            className={`w-full max-w-5xl transition-all duration-350 select-none ${isBlurred ? 'blur-3xl opacity-5 pointer-events-none' : 'blur-none opacity-100 pointer-events-auto'}`}
+          <div
+            className={`w-full flex flex-col items-center transition-all duration-300 select-none ${
+              isBlurred ? 'blur-3xl opacity-5 pointer-events-none' : 'blur-none opacity-100 pointer-events-auto'
+            }`}
           >
-            {/* Canvases and overlays will be dynamically rendered here */}
+            {Array.from({ length: numPages }, (_, idx) => idx + 1).map((pageNum) => (
+              <InteractivePdfPage
+                key={pageNum}
+                pdfDoc={pdfDoc}
+                pageNum={pageNum}
+                zoomScale={zoomScale}
+                fields={fields}
+                highlights={highlights}
+                inputValues={inputValues}
+                selectedColor={selectedColor}
+                isHighlighterMode={isHighlighterMode}
+                onInputChange={handleInputChange}
+                onAddHighlight={handleAddHighlight}
+                onRemoveHighlight={handleRemoveHighlight}
+              />
+            ))}
           </div>
         )}
       </main>
-      
+
+      {/* Modal de confirmación interno (sin window.confirm) */}
+      {confirmModal && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/70 backdrop-blur-sm p-4">
+          <div className="bg-slate-900 border border-white/10 rounded-2xl p-6 max-w-sm w-full shadow-2xl space-y-4">
+            <h3 className="text-sm font-bold text-white">
+              {confirmModal === 'clear-highlights' ? '¿Limpiar todos los resaltados?' : 'Tienes cambios sin guardar'}
+            </h3>
+            <p className="text-xs text-slate-400 leading-relaxed">
+              {confirmModal === 'clear-highlights'
+                ? 'Esta acción eliminará todos los marcatextos que dibujaste en este documento.'
+                : '¿Deseas guardar tus respuestas antes de salir del PDF interactivo?'}
+            </p>
+            <div className="flex justify-end gap-2 pt-2">
+              <button
+                type="button"
+                onClick={() => setConfirmModal(null)}
+                className="py-2 px-3.5 rounded-xl bg-slate-800 hover:bg-slate-700 text-slate-200 text-xs font-bold cursor-pointer"
+              >
+                Cancelar
+              </button>
+              {confirmModal === 'clear-highlights' ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setHighlights([]);
+                    setHasUnsavedChanges(true);
+                    setConfirmModal(null);
+                  }}
+                  className="py-2 px-3.5 rounded-xl bg-rose-600 hover:bg-rose-500 text-white text-xs font-bold cursor-pointer"
+                >
+                  Sí, limpiar
+                </button>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setConfirmModal(null);
+                      onClose();
+                    }}
+                    className="py-2 px-3.5 rounded-xl bg-rose-600/80 hover:bg-rose-600 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Salir sin guardar
+                  </button>
+                  <button
+                    type="button"
+                    onClick={async () => {
+                      setConfirmModal(null);
+                      await handleSaveAnswers(true);
+                      onClose();
+                    }}
+                    className="py-2 px-3.5 rounded-xl bg-blue-600 hover:bg-blue-500 text-white text-xs font-bold cursor-pointer"
+                  >
+                    Guardar y salir
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        </div>
+      )}
+
       {/* Blurred background security notification */}
       {isBlurred && !loading && (
         <div className="absolute inset-0 z-40 flex items-center justify-center bg-black/60 pointer-events-none">

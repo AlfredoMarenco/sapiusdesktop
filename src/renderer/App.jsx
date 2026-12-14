@@ -11,7 +11,6 @@ import InteractiveTutorial from './components/InteractiveTutorial';
 import GradesView from './components/GradesView';
 import CourseProgressView from './components/CourseProgressView';
 import InteractivePdfOverlay from './components/InteractivePdfOverlay';
-import QaBotWidget from './components/QaBotWidget';
 import iconoSapius from './assets/img/icono-sapius.svg';
 
 function LogoSapius({ className }) {
@@ -55,7 +54,6 @@ export default function App() {
   const [currentView, setCurrentView] = useState('splash'); // splash, server-selection, login, dashboard, loading
   const [showTutorial, setShowTutorial] = useState(false);
   const [currentServer, setCurrentServer] = useState('https://sapius.com.mx');
-  const [envUrls, setEnvUrls] = useState({ dev: '', prod: '', local: '' });
   const [statusMsg, setStatusMsg] = useState({ text: '', type: 'error' });
   const [appVersion, setAppVersion] = useState('1.0.0');
   
@@ -72,6 +70,25 @@ export default function App() {
   // Notifications State
   const [notifications, setNotifications] = useState([]);
   const [showNotifications, setShowNotifications] = useState(false);
+  const notifContainerRef = useRef(null);
+
+  useEffect(() => {
+    if (!showNotifications) return;
+    const handleClickOutside = (e) => {
+      if (notifContainerRef.current && !notifContainerRef.current.contains(e.target)) {
+        setShowNotifications(false);
+      }
+    };
+    const handleEscape = (e) => {
+      if (e.key === 'Escape') setShowNotifications(false);
+    };
+    document.addEventListener('mousedown', handleClickOutside);
+    document.addEventListener('keydown', handleEscape);
+    return () => {
+      document.removeEventListener('mousedown', handleClickOutside);
+      document.removeEventListener('keydown', handleEscape);
+    };
+  }, [showNotifications]);
 
   useEffect(() => {
     if (theme === 'dark') {
@@ -210,7 +227,6 @@ export default function App() {
     if (window.sapiusAPI) {
       setMacAddress(window.sapiusAPI.getMacAddress());
       window.sapiusAPI.getAppVersion().then(v => setAppVersion(v)).catch(() => {});
-      window.sapiusAPI.getEnvUrls().then(urls => setEnvUrls(urls)).catch(() => {});
 
       // Setup warning strike listener
       window.sapiusAPI.onShowWarningStrike((data) => {
@@ -282,16 +298,6 @@ export default function App() {
       }
       setCurrentView('login');
     }
-  };
-
-  const handleServerSelection = async (url, label) => {
-    setCurrentServer(url);
-    localStorage.setItem('sapius_server_url', url);
-    if (window.sapiusAPI) {
-      await window.sapiusAPI.setServerUrl(url);
-      window.sapiusAPI.logToServer(`${label} seleccionado: ${url}`);
-    }
-    setCurrentView('login');
   };
 
   const handleLogin = async (e) => {
@@ -415,6 +421,95 @@ export default function App() {
       }
     } catch (err) {
       console.error(err);
+    }
+  };
+
+  const parseNotification = (notif) => {
+    let rawData = notif?.data ?? {};
+    if (typeof rawData === 'string') {
+      try {
+        rawData = JSON.parse(rawData);
+      } catch (e) {
+        rawData = {};
+      }
+    }
+    const type = String(notif?.type || '');
+    const category = rawData.category || rawData.tipo || (type.includes('OverdueLesson') ? 'overdue_lesson' : type.includes('ShippingAlert') ? 'shipping_alert' : 'general');
+
+    let title = rawData.title || rawData.titulo || rawData.subject || '';
+    let message = rawData.message || rawData.mensaje || rawData.body || rawData.description || '';
+
+    if (category === 'overdue_lesson' || (rawData.modulo && rawData.fecha_final && !message)) {
+      if (!title || title === rawData.titulo) {
+        title = 'Actividad pendiente por vencer';
+      }
+      if (!message) {
+        const parts = [];
+        if (rawData.titulo) parts.push(rawData.titulo);
+        if (rawData.modulo) parts.push(`Módulo: ${rawData.modulo}`);
+        if (rawData.fecha_final) parts.push(`Fecha límite: ${rawData.fecha_final}`);
+        message = parts.join(' · ') || 'Tienes una actividad próxima a vencer.';
+      }
+    }
+
+    if (!title) title = 'Aviso de Sapius';
+    if (!message) message = 'Tienes una nueva notificación en tu plataforma.';
+
+    const icon = category === 'overdue_lesson' ? '⏰' : category === 'shipping_alert' ? '📦' : '🔔';
+
+    return {
+      title,
+      message,
+      icon,
+      category,
+      dueDate: rawData.fecha_final || null,
+      moduleName: rawData.modulo || null,
+      courseId: rawData.curso_programado_id ? Number(rawData.curso_programado_id) : null,
+      lessonId: rawData.leccion_id ? Number(rawData.leccion_id) : null,
+      inscripcionId: rawData.inscripcion_id ? Number(rawData.inscripcion_id) : null,
+    };
+  };
+
+  const deleteNotification = async (notifId, e) => {
+    if (e) e.stopPropagation();
+    try {
+      const response = await fetch(`${currentServer}/api/electron/notifications/${notifId}`, {
+        method: 'DELETE',
+        headers: { Accept: 'application/json' },
+      });
+      if (response.ok) {
+        setNotifications(prev => prev.filter(n => n.id !== notifId));
+      }
+    } catch (err) {
+      console.error('Error deleting notification:', err);
+    }
+  };
+
+  const deleteAllNotifications = async () => {
+    try {
+      const response = await fetch(`${currentServer}/api/electron/notifications`, {
+        method: 'DELETE',
+        headers: { Accept: 'application/json' },
+      });
+      if (response.ok) {
+        setNotifications([]);
+      }
+    } catch (err) {
+      console.error('Error deleting all notifications:', err);
+    }
+  };
+
+  const handleNotificationClick = async (notif, parsed) => {
+    if (!notif.read_at) {
+      markNotificationAsRead(notif.id);
+    }
+    if (parsed.courseId) {
+      setShowNotifications(false);
+      setActiveTab('courses');
+      await handleSelectCourse(parsed.courseId, parsed.inscripcionId);
+      if (parsed.lessonId) {
+        await handleSelectLesson(parsed.lessonId, parsed.courseId);
+      }
     }
   };
 
@@ -1009,17 +1104,6 @@ export default function App() {
           </div>
           <div className="hidden lg:block" />
         </div>
-
-        {/* QA Bot Widget en Login */}
-        <QaBotWidget 
-          currentServer={currentServer}
-          user={user}
-          macAddress={macAddress}
-          currentView={currentView}
-          activeTab={activeTab}
-          selectedCourse={selectedCourse}
-          appVersion={appVersion}
-        />
       </div>
     );
   }
@@ -1353,35 +1437,16 @@ export default function App() {
         {/* MAIN PANEL CONTENT */}
         <main className="grow flex flex-col py-8 px-6 sm:px-10 overflow-y-auto bg-slate-950">
           <header className="flex justify-between items-center mb-8 pb-4 border-b border-white/5">
-            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-white">
+            <h1 className="text-xl sm:text-2xl font-extrabold tracking-tight text-slate-100">
               {activeTab === 'courses' && (selectedCourse ? 'Temario del Curso' : 'Mis Cursos')}
               {activeTab === 'homework' && 'Mis Tareas'}
               {activeTab === 'calendar' && 'Calendario'}
+              {activeTab === 'grades' && 'Calificaciones'}
+              {activeTab === 'progress' && 'Progreso de Lecciones'}
               {activeTab === 'support' && 'Soporte'}
               {activeTab === 'profile' && 'Mi Cuenta'}
             </h1>
             <div className="flex items-center gap-4">
-              {/* Badge Switch Servidor Activo en Header */}
-              <button
-                type="button"
-                onClick={() => {
-                  const nextUrl = currentServer.includes('test.sapius.com.mx') 
-                    ? (envUrls.prod || 'https://sapius.com.mx') 
-                    : (envUrls.dev || 'https://test.sapius.com.mx');
-                  const label = nextUrl.includes('test') ? 'DESARROLLO (Sapius 2)' : 'PRODUCCIÓN';
-                  handleServerSelection(nextUrl, label);
-                }}
-                className={`hidden sm:flex items-center gap-1.5 py-1.5 px-3 rounded-xl border text-[10px] font-extrabold cursor-pointer transition-all hover:scale-105 active:scale-95 ${
-                  currentServer.includes('test.sapius.com.mx')
-                    ? 'bg-amber-500/15 text-amber-300 border-amber-500/30'
-                    : 'bg-emerald-500/15 text-emerald-300 border-emerald-500/30'
-                }`}
-                title="Haz clic para alternar entre Servidor de Desarrollo y Producción"
-              >
-                <span className="w-1.5 h-1.5 rounded-full bg-current animate-pulse"></span>
-                <span>{currentServer.includes('test.sapius.com.mx') ? 'Sapius 2 (DEV)' : 'Sapius (PROD)'}</span>
-              </button>
-
               {/* Tutorial Button */}
               <button
                 id="btn-trigger-tutorial"
@@ -1393,53 +1458,110 @@ export default function App() {
               </button>
 
               {/* Notification Popover Dropdown Button */}
-              <div className="relative">
+              <div className="relative" ref={notifContainerRef}>
                 <button 
+                  type="button"
                   onClick={() => setShowNotifications(!showNotifications)}
-                  className="relative p-2 text-slate-400 hover:text-white bg-white/[0.02] hover:bg-white/[0.05] border border-white/5 rounded-xl transition-all cursor-pointer"
+                  className="relative p-2 text-slate-400 hover:text-slate-100 bg-white/[0.02] hover:bg-white/[0.05] border border-border-main rounded-xl transition-all cursor-pointer"
                   title="Notificaciones"
                 >
                   <svg className="w-5 h-5" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth="2">
                     <path strokeLinecap="round" strokeLinejoin="round" d="M15 17h5l-1.405-1.405A2.032 2.032 0 0118 14.158V11a6.002 6.002 0 00-4-5.659V5a2 2 0 10-4 0v.341C7.67 6.165 6 8.388 6 11v3.159c0 .538-.214 1.055-.595 1.436L4 17h5m6 0v1a3 3 0 11-6 0v-1m6 0H9" />
                   </svg>
                   {notifications.filter(n => !n.read_at).length > 0 && (
-                    <span className="absolute top-1 right-1 w-2 h-2 bg-sapius-naranja rounded-full ring-2 ring-slate-950 animate-pulse"></span>
+                    <span className="absolute -top-1.5 -right-1.5 min-w-[18px] h-[18px] px-1 flex items-center justify-center bg-sapius-naranja text-white text-[10px] font-extrabold rounded-full ring-2 ring-slate-950">
+                      {notifications.filter(n => !n.read_at).length > 99 ? '99+' : notifications.filter(n => !n.read_at).length}
+                    </span>
                   )}
                 </button>
 
                 {showNotifications && (
-                  <div className="absolute right-0 mt-2 w-80 bg-slate-900 border border-white/5 rounded-2xl shadow-2xl p-4 z-50 backdrop-blur-xl">
-                    <div className="flex justify-between items-center mb-3 pb-2 border-b border-white/5">
-                      <span className="text-xs font-bold text-white uppercase tracking-wider">Avisos y Alertas</span>
-                      <button 
-                        onClick={clearAllNotifications}
-                        className="text-[10px] font-bold text-sapius-azul hover:underline cursor-pointer"
-                      >
-                        Marcar todo leído
-                      </button>
-                    </div>
-                    <div className="max-h-60 overflow-y-auto space-y-2.5">
-                      {notifications.length === 0 ? (
-                        <div className="text-[11px] text-slate-500 text-center py-4">No tienes notificaciones por el momento.</div>
-                      ) : (
-                        notifications.map(notif => (
-                          <div 
-                            key={notif.id} 
-                            onClick={() => {
-                              if (!notif.read_at) markNotificationAsRead(notif.id);
-                            }}
-                            className={`p-2.5 rounded-xl border text-[11px] transition-all cursor-pointer ${
-                              notif.read_at 
-                                ? 'bg-slate-950/20 border-white/5 text-slate-400' 
-                                : 'bg-sapius-azul/5 border-sapius-azul/20 text-slate-200 hover:bg-sapius-azul/10'
-                            }`}
+                  <div className="absolute right-0 mt-2 w-88 sm:w-96 bg-slate-900 border border-border-main rounded-2xl shadow-2xl p-4 z-50 backdrop-blur-xl">
+                    <div className="flex justify-between items-center mb-3 pb-2.5 border-b border-border-main gap-2">
+                      <div className="flex items-center gap-2">
+                        <span className="text-xs font-bold text-slate-100 uppercase tracking-wider">Notificaciones</span>
+                        {notifications.filter(n => !n.read_at).length > 0 && (
+                          <span className="text-[10px] font-bold px-1.5 py-0.5 rounded-full bg-sapius-naranja/15 text-sapius-naranja">
+                            {notifications.filter(n => !n.read_at).length} nuevas
+                          </span>
+                        )}
+                      </div>
+                      <div className="flex items-center gap-2">
+                        {notifications.some(n => !n.read_at) && (
+                          <button 
+                            type="button"
+                            onClick={clearAllNotifications}
+                            className="text-[10px] font-bold text-blue-400 hover:underline cursor-pointer"
                           >
-                            <p className="font-medium leading-relaxed">{notif.data?.message || 'Nueva alerta de Sapius'}</p>
-                            <span className="text-[9px] text-slate-500 block mt-1">
-                              {new Date(notif.created_at).toLocaleDateString()}
-                            </span>
-                          </div>
-                        ))
+                            Marcar leídas
+                          </button>
+                        )}
+                        {notifications.length > 0 && (
+                          <button 
+                            type="button"
+                            onClick={deleteAllNotifications}
+                            className="text-[10px] font-bold text-rose-400 hover:underline cursor-pointer"
+                          >
+                            Vaciar
+                          </button>
+                        )}
+                      </div>
+                    </div>
+                    <div className="max-h-80 overflow-y-auto space-y-2.5 pr-1">
+                      {notifications.length === 0 ? (
+                        <div className="text-xs text-slate-400 text-center py-6">No tienes notificaciones por el momento.</div>
+                      ) : (
+                        notifications.map(notif => {
+                          const parsed = parseNotification(notif);
+                          return (
+                            <div 
+                              key={notif.id} 
+                              onClick={() => handleNotificationClick(notif, parsed)}
+                              className={`p-3 rounded-xl border text-xs transition-all cursor-pointer group ${
+                                notif.read_at 
+                                  ? 'bg-slate-950/30 border-border-main text-slate-400 hover:bg-slate-950/50' 
+                                  : 'bg-blue-500/10 border-blue-500/25 text-slate-100 hover:bg-blue-500/15'
+                              }`}
+                            >
+                              <div className="flex items-start justify-between gap-2">
+                                <div className="flex items-start gap-2 min-w-0">
+                                  <span className="text-sm shrink-0 mt-0.5">{parsed.icon}</span>
+                                  <div className="min-w-0">
+                                    <p className={`font-bold leading-snug ${notif.read_at ? 'text-slate-300' : 'text-slate-100'}`}>
+                                      {parsed.title}
+                                    </p>
+                                    <p className="text-[11px] leading-relaxed text-slate-400 mt-1 break-words">
+                                      {parsed.message}
+                                    </p>
+                                  </div>
+                                </div>
+                                <div className="flex items-center gap-1.5 shrink-0">
+                                  {!notif.read_at && (
+                                    <span className="w-2 h-2 rounded-full bg-blue-400" />
+                                  )}
+                                  <button
+                                    type="button"
+                                    onClick={(e) => deleteNotification(notif.id, e)}
+                                    className="opacity-60 hover:opacity-100 text-slate-400 hover:text-rose-400 p-0.5 rounded transition-colors cursor-pointer"
+                                    title="Eliminar notificación"
+                                  >
+                                    ✕
+                                  </button>
+                                </div>
+                              </div>
+                              <div className="flex items-center justify-between mt-2 pt-1.5 border-t border-border-main/60 text-[10px] text-slate-500">
+                                <span>
+                                  {new Date(notif.created_at).toLocaleString('es-ES', { dateStyle: 'medium', timeStyle: 'short' })}
+                                </span>
+                                {parsed.courseId && (
+                                  <span className="text-blue-400 font-semibold group-hover:underline">
+                                    Ir al curso →
+                                  </span>
+                                )}
+                              </div>
+                            </div>
+                          );
+                        })
                       )}
                     </div>
                   </div>
@@ -1608,17 +1730,6 @@ export default function App() {
             onClose={() => setShowTutorial(false)} 
           />
         )}
-
-        {/* QA Bot Widget Integrado Globalmente */}
-        <QaBotWidget 
-          currentServer={currentServer}
-          user={user}
-          macAddress={macAddress}
-          currentView={currentView}
-          activeTab={activeTab}
-          selectedCourse={selectedCourse}
-          appVersion={appVersion}
-        />
       </div>
     );
   }
