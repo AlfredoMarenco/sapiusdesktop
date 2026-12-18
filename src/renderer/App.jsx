@@ -323,8 +323,13 @@ export default function App() {
         }
 
         const mac = window.sapiusAPI.getMacAddress();
+        const deviceName = window.sapiusAPI.getDeviceName ? window.sapiusAPI.getDeviceName() : '';
         window.sapiusAPI.logToServer(`MAC detectada: ${mac}. Iniciando validación.`);
-        const macRes = await window.sapiusAPI.validateMac(mac);
+        const macRes = await window.sapiusAPI.validateMac({
+          mac_address: mac,
+          platform: 'windows',
+          device_name: deviceName
+        });
 
         if (!macRes.success) {
           if (macRes.is_blocked) {
@@ -332,10 +337,20 @@ export default function App() {
             setCurrentView('locked');
             return;
           }
-          if (macRes.pending_request) {
+          if (macRes.pending_request && !macRes.license_required) {
             setPendingMacRequest(mac);
+            setRequestMacSent(false);
+          } else {
+            setPendingMacRequest(null);
+            setRequestMacSent(false);
           }
-          setStatusMsg({ text: macRes.message || 'Error de autorización del dispositivo.', type: 'error' });
+          const extraHelp = macRes.limit_reached
+            ? ' Administra tus equipos en sapius.com.mx/alumno/dispositivos.'
+            : '';
+          setStatusMsg({
+            text: (macRes.message || 'Error de autorización del dispositivo.') + extraHelp,
+            type: macRes.license_required ? 'warning' : 'error'
+          });
           setCurrentView('login');
           setPassword('');
           return;
@@ -373,6 +388,23 @@ export default function App() {
     setCurrentView('locked');
   };
 
+  const handleSessionDisplaced = async (message) => {
+    if (window.sapiusAPI && window.sapiusAPI.clearSession) {
+      await window.sapiusAPI.clearSession();
+    }
+    setUser({ nombre_completo: '', avatar: '' });
+    setSelectedCourse(null);
+    setActiveLesson(null);
+    setActiveExamParams(null);
+    setActiveInteractivePdfId(null);
+    setPendingMacRequest(null);
+    setStatusMsg({
+      text: message || 'Tu sesión fue cerrada porque se inició sesión en otro dispositivo autorizado.',
+      type: 'warning'
+    });
+    setCurrentView('login');
+  };
+
   const checkBlockedResponse = (res) => {
     if (
       res &&
@@ -382,6 +414,10 @@ export default function App() {
         res.data?.status === 'blocked')
     ) {
       handleAccountBlocked();
+      return res;
+    }
+    if (res && res.session_displaced === true) {
+      void handleSessionDisplaced(res.message);
     }
     return res;
   };
@@ -1070,14 +1106,27 @@ export default function App() {
               </div>
 
               {statusMsg.text && (
-                <div className="mt-5 text-xs text-center text-rose-700 bg-rose-50 border border-rose-200 py-3 px-4 rounded-xl flex flex-col items-center gap-3 font-medium">
+                <div
+                  className={`mt-5 text-xs text-center py-3 px-4 rounded-xl flex flex-col items-center gap-3 font-medium border ${
+                    statusMsg.type === 'success'
+                      ? 'text-emerald-700 bg-emerald-50 border-emerald-200'
+                      : statusMsg.type === 'warning'
+                        ? 'text-amber-800 bg-amber-50 border-amber-200'
+                        : 'text-rose-700 bg-rose-50 border-rose-200'
+                  }`}
+                >
                   <span>{statusMsg.text}</span>
                   {pendingMacRequest && !requestMacSent && (
                     <button
                       type="button"
                       onClick={async () => {
                         try {
-                          const res = await apiPost('/electron/request-mac-auth', { mac_address: pendingMacRequest });
+                          const deviceName = window.sapiusAPI.getDeviceName ? window.sapiusAPI.getDeviceName() : '';
+                          const res = await apiPost('/electron/request-mac-auth', {
+                            mac_address: pendingMacRequest,
+                            platform: 'windows',
+                            device_name: deviceName
+                          });
                           if (res && res.success) {
                             setRequestMacSent(true);
                             setStatusMsg({ text: 'Solicitud de autorización enviada con éxito. Por favor espera la aprobación del administrador.', type: 'success' });

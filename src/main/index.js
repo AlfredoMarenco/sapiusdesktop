@@ -2,6 +2,7 @@ const { app, BrowserWindow, ipcMain, session, globalShortcut, Tray, Menu, native
 const path = require('path');
 const fs = require('fs');
 const http = require('http');
+const os = require('os');
 const axios = require('axios');
 const { autoUpdater } = require('electron-updater');
 
@@ -419,19 +420,35 @@ ipcMain.handle('auth:login', async (event, credentials) => {
     }
 });
 
-ipcMain.handle('auth:validate-mac', async (event, mac) => {
+ipcMain.handle('auth:validate-mac', async (event, input) => {
+    const payload = typeof input === 'string'
+        ? { mac_address: input }
+        : (input && typeof input === 'object' ? input : {});
+    const mac = String(payload.mac_address || '');
     userMac = mac;
     try {
         const response = await axios.post(`${API_URL}/validate-mac`, 
-            { mac_address: mac },
+            {
+                mac_address: mac,
+                platform: payload.platform || 'windows',
+                device_name: payload.device_name || os.hostname(),
+                app_version: payload.app_version || app.getVersion(),
+            },
             { headers: { 'Authorization': `Bearer ${apiToken}` }, timeout: 10000 }
         );
         return response.data;
     } catch (error) {
+        const data = error.response?.data || {};
         return { 
             success: false, 
-            message: error.response?.data?.message || 'Error de validación.',
-            is_blocked: error.response?.data?.is_blocked || false
+            message: data.message || 'Error de validación.',
+            is_blocked: Boolean(data.is_blocked),
+            pending_request: Boolean(data.pending_request),
+            license_required: Boolean(data.license_required),
+            limit_reached: Boolean(data.limit_reached),
+            used_slots: data.used_slots,
+            allowed_slots: data.allowed_slots,
+            max_slots: data.max_slots
         };
     }
 });
@@ -458,6 +475,13 @@ ipcMain.on('auth:logout', () => {
     }
 });
 
+ipcMain.handle('auth:clear-session', () => {
+    apiToken = '';
+    userMac = '';
+    userRole = '';
+    return { success: true };
+});
+
 ipcMain.handle('api:get', async (event, endpoint) => {
     try {
         const response = await axios.get(`${API_URL}${endpoint}`, {
@@ -467,10 +491,19 @@ ipcMain.handle('api:get', async (event, endpoint) => {
         const isBlocked = Boolean(response.data && (response.data.is_blocked || response.data.blocked));
         return { success: true, data: dataVal, ...(isBlocked ? { is_blocked: true } : {}) };
     } catch (error) {
+        if (error.response?.status === 401 && apiToken) {
+            return {
+                success: false,
+                session_displaced: true,
+                status: 401,
+                message: 'Tu sesión fue cerrada porque se inició sesión en otro dispositivo autorizado.'
+            };
+        }
         return { 
             success: false, 
             message: error.response?.data?.message || 'Error api.',
-            is_blocked: error.response?.data?.is_blocked || false
+            is_blocked: error.response?.data?.is_blocked || false,
+            status: error.response?.status
         };
     }
 });
@@ -488,10 +521,19 @@ ipcMain.handle('api:post', async (event, { endpoint, payload, isMultipart = fals
         const isBlocked = Boolean(response.data && (response.data.is_blocked || response.data.blocked));
         return { success: true, data: response.data.data || response.data, ...(isBlocked ? { is_blocked: true } : {}) };
     } catch (error) {
+        if (error.response?.status === 401 && apiToken) {
+            return {
+                success: false,
+                session_displaced: true,
+                status: 401,
+                message: 'Tu sesión fue cerrada porque se inició sesión en otro dispositivo autorizado.'
+            };
+        }
         return { 
             success: false, 
             message: error.response?.data?.message || 'Error api.',
-            is_blocked: error.response?.data?.is_blocked || false
+            is_blocked: error.response?.data?.is_blocked || false,
+            status: error.response?.status
         };
     }
 });

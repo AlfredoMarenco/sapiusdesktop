@@ -3,7 +3,8 @@ const os = require('os');
 
 contextBridge.exposeInMainWorld('sapiusAPI', {
     login: (credentials) => ipcRenderer.invoke('auth:login', credentials),
-    validateMac: (mac) => ipcRenderer.invoke('auth:validate-mac', mac),
+    validateMac: (payload) => ipcRenderer.invoke('auth:validate-mac', payload),
+    getDeviceName: () => os.hostname(),
     getMacAddress: () => {
         const interfaces = os.networkInterfaces();
         for (const name of Object.keys(interfaces)) {
@@ -17,6 +18,7 @@ contextBridge.exposeInMainWorld('sapiusAPI', {
     },
     openDashboard: () => ipcRenderer.send('open-dashboard'),
     logout: () => ipcRenderer.send('auth:logout'),
+    clearSession: () => ipcRenderer.invoke('auth:clear-session'),
     getEnvUrls: () => ipcRenderer.invoke('get-env-urls'),
     setServerUrl: (url) => ipcRenderer.invoke('set-server-url', url),
     logToServer: (msg, type = 'INFO') => ipcRenderer.send('log-message', { msg, type }),
