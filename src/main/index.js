@@ -563,8 +563,13 @@ ipcMain.handle('get-base-url', () => BASE_URL);
 ipcMain.on('log-message', (event, { msg, type }) => log(`[RENDERER] ${msg}`, type));
 
 // Updater IPC Listeners
-ipcMain.on('updater:check-for-updates', () => {
-    if (isStoreBuild) return;
+ipcMain.on('updater:check-for-updates', (event) => {
+    if (isStoreBuild) {
+        if (event && event.sender) {
+            event.sender.send('updater:update-not-available', {});
+        }
+        return;
+    }
     autoUpdater.checkForUpdates().catch(err => {
         log(`Fallo al solicitar buscar actualizaciones: ${err.message}`, 'ERROR');
     });

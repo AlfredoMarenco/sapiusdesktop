@@ -241,8 +241,9 @@ export default function App() {
       // Evitar que la pantalla de carga (splash) quede congelada en desarrollo,
       // ya que autoUpdater.checkForUpdates() se omite si la app no está empaquetada y no dispara ningún evento.
       const isDevMode = false; // Deshabilitado temporalmente para pruebas del actualizador
+      const isStore = Boolean(window.sapiusAPI.isStoreBuild && window.sapiusAPI.isStoreBuild());
 
-      if (isDevMode) {
+      if (isDevMode || isStore) {
         transitionToSelector();
       } else if (window.sapiusAPI.onUpdateAvailable) {
         window.sapiusAPI.onUpdateAvailable((info) => {

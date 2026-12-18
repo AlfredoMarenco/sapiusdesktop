@@ -35,5 +35,6 @@ contextBridge.exposeInMainWorld('sapiusAPI', {
     onUpdaterError: (callback) => ipcRenderer.on('updater:error', (event, err) => callback(err)),
     quitAndInstall: () => ipcRenderer.send('updater:quit-and-install'),
     checkForUpdates: () => ipcRenderer.send('updater:check-for-updates'),
-    getAppVersion: () => ipcRenderer.invoke('get-app-version')
+    getAppVersion: () => ipcRenderer.invoke('get-app-version'),
+    isStoreBuild: () => Boolean(process.windowsStore || process.mas)
 });
