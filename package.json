@@ -10,6 +10,7 @@
     "start": "node -e \"const fs=require('fs'); fs.writeFileSync('config.json', JSON.stringify({env: 'prod'}))\" && concurrently -k \"vite\" \"electron .\"",
     "dev": "node -e \"const fs=require('fs'); fs.writeFileSync('config.json', JSON.stringify({env: 'dev'}))\" && concurrently -k \"vite\" \"electron .\"",
     "build:prod": "node -e \"const fs=require('fs'); fs.writeFileSync('config.json', JSON.stringify({env: 'prod'}))\" && vite build && electron-builder build --win -p always",
+    "build:store:win": "node -e \"const fs=require('fs'); fs.writeFileSync('config.json', JSON.stringify({env: 'prod'}))\" && vite build && electron-builder build --win appx --x64 -p never -c.win.cscLink=\"\" -c.win.cscKeyPassword=\"\"",
     "build:dev": "node -e \"const fs=require('fs'); fs.writeFileSync('config.json', JSON.stringify({env: 'dev'}))\" && vite build && electron-builder build --win -p always",
     "test": "echo \"Error: no test specified\" && exit 1"
   },
@@ -33,6 +34,19 @@
       "shortcutName": "Sapius Desktop",
       "language": "1034",
       "artifactName": "Sapius Desktop Setup ${version}.${ext}"
+    },
+    "appx": {
+      "identityName": "marencocode.Sapius",
+      "publisher": "CN=9EC1AC10-2AA0-45C4-89B6-F3065FC95F97",
+      "publisherDisplayName": "marencocode",
+      "applicationId": "SapiusDesktop",
+      "displayName": "Sapius Desktop",
+      "languages": [
+        "es-MX"
+      ],
+      "backgroundColor": "#101E33",
+      "showNameOnTiles": true,
+      "artifactName": "Sapius Desktop ${version}.${ext}"
     },
     "publish": [
       {

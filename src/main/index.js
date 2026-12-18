@@ -26,6 +26,7 @@ let apiToken = '';
 let userRole = '';
 let appIcon = null;
 let isQuitting = false;
+const isStoreBuild = Boolean(process.windowsStore || process.mas);
 
 function registerStrikeFromMain(action, details) {
     if (!apiToken) return;
@@ -191,7 +192,10 @@ function startBridgeServer() {
             res.writeHead(404); res.end();
         }
     });
-    bridgeServer.listen(3005, '0.0.0.0');
+    bridgeServer.on('error', (err) => {
+        log(`Bridge server error (puerto 3005): ${err.message}`, 'WARN');
+    });
+    bridgeServer.listen(3005, '127.0.0.1');
 }
 
 function createWindow() {
@@ -359,14 +363,18 @@ function createWindow() {
 app.whenReady().then(() => {
     createWindow();
     startBridgeServer();
-    setupAutoUpdater();
-    
-    // Buscar actualizaciones al iniciar
-    setTimeout(() => {
-        autoUpdater.checkForUpdates().catch(err => {
-            log(`Fallo inicial al buscar actualizaciones: ${err.message}`, 'ERROR');
-        });
-    }, 3000);
+    if (!isStoreBuild) {
+        setupAutoUpdater();
+
+        // Buscar actualizaciones al iniciar (solo en canal web NSIS; Microsoft/Mac Store actualizan de forma nativa)
+        setTimeout(() => {
+            autoUpdater.checkForUpdates().catch(err => {
+                log(`Fallo inicial al buscar actualizaciones: ${err.message}`, 'ERROR');
+            });
+        }, 3000);
+    } else {
+        log('Ejecutando en entorno Store: autoUpdater desactivado.');
+    }
     
     if (!app.isPackaged) {
         globalShortcut.register('F12', () => {
@@ -556,12 +564,14 @@ ipcMain.on('log-message', (event, { msg, type }) => log(`[RENDERER] ${msg}`, typ
 
 // Updater IPC Listeners
 ipcMain.on('updater:check-for-updates', () => {
+    if (isStoreBuild) return;
     autoUpdater.checkForUpdates().catch(err => {
         log(`Fallo al solicitar buscar actualizaciones: ${err.message}`, 'ERROR');
     });
 });
 
 ipcMain.on('updater:quit-and-install', () => {
+    if (isStoreBuild) return;
     log('Instalando actualización y reiniciando...');
     isQuitting = true;
     autoUpdater.quitAndInstall();
